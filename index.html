@@ -1006,40 +1006,38 @@
         var blurred = track(new cv.Mat());
         cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
 
-        // 3. Otsu 动态求高阈值 + 双阈值 Canny 边缘检测
-        var tmpBin = track(new cv.Mat());
-        var otsuVal = cv.threshold(blurred, tmpBin, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
-        var high = Math.min(255, Math.max(80, Number.isFinite(otsuVal) ? otsuVal : 128));
-        var low = Math.max(20, high * 0.45);
-
-        var edges = track(new cv.Mat());
-        cv.Canny(blurred, edges, low, high, 3, true);
-
-        // 4. 3x3 膨胀 1 次连接断裂边缘
+        // 3. Canny 阈值必须按梯度幅值定，不能用 Otsu 灰度阈值冒充：
+        //    实测（2026-12-12 参考试卷图）Otsu=183 而梯度 p99 仅 44，
+        //    旧写法把一切真实纸边滤掉、找边必失败。改多档梯度阈值依次尝试，
+        //    任一档找到合格四边形即停；全失败再走兜底。
         var kernel3 = track(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3)));
-        cv.dilate(edges, edges, kernel3, new cv.Point(-1, -1), 1);
-
-        // 5. 提取最外层轮廓并按面积过滤（12% ~ 98%），取前 5 个候选
-        var contours = track(new cv.MatVector());
-        var hierarchy = track(new cv.Mat());
-        cv.findContours(edges, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-
-        var candidates = [];
+        var thresholdPairs = [[30, 90], [20, 60], [12, 36], [8, 24]];
+        var contours = null;
+        var topCandidates = [];
         var minArea = totalArea * 0.12;
         var maxArea = totalArea * 0.98;
-        var count = contours.size();
 
-        for (var i = 0; i < count; i++) {
-          var cnt = contours.get(i);
-          var area = cv.contourArea(cnt);
-          cnt.delete();
-          if (area >= minArea && area <= maxArea) {
-            candidates.push({ index: i, area: area });
+        for (var tp = 0; tp < thresholdPairs.length; tp++) {
+          var edges = track(new cv.Mat());
+          cv.Canny(blurred, edges, thresholdPairs[tp][0], thresholdPairs[tp][1], 3, true);
+          cv.dilate(edges, edges, kernel3, new cv.Point(-1, -1), 1);
+          var tryContours = track(new cv.MatVector());
+          var hierarchy = track(new cv.Mat());
+          cv.findContours(edges, tryContours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+          var candidates = [];
+          for (var i = 0; i < tryContours.size(); i++) {
+            var cnt = tryContours.get(i);
+            var area = cv.contourArea(cnt);
+            cnt.delete();
+            if (area >= minArea && area <= maxArea) {
+              candidates.push({ index: i, area: area });
+            }
           }
+          candidates.sort(function (a, b) { return b.area - a.area; });
+          contours = tryContours;
+          topCandidates = candidates.slice(0, 5);
+          if (topCandidates.length > 0) break;
         }
-
-        candidates.sort(function (a, b) { return b.area - a.area; });
-        var topCandidates = candidates.slice(0, 5);
 
         // 6. 对候选轮廓先求凸包，再步进 approxPolyDP (0.02 / 0.03 / 0.04) 逼近四边形
         var epsSteps = [0.02, 0.03, 0.04];
@@ -1116,13 +1114,15 @@
           }
         }
 
-        // 8. 兜底策略 2：画面无显著纸张轮廓 -> 返回四周内缩 8% 默认选区
+        // 8. 兜底策略 2：无显著纸张轮廓（常见于纸面占满画面、三边出框）。
+        //    只内缩 2% 保住内容——旧版内缩 8% 实测会把底部两行字整行裁掉；
+        //    多纳入一点背景可由用户拖角去掉，裁掉的字补不回来。
         return {
           corners: [
-            { x: 0.08, y: 0.08 },
-            { x: 0.92, y: 0.08 },
-            { x: 0.92, y: 0.92 },
-            { x: 0.08, y: 0.92 }
+            { x: 0.02, y: 0.02 },
+            { x: 0.98, y: 0.02 },
+            { x: 0.98, y: 0.98 },
+            { x: 0.02, y: 0.98 }
           ],
           autoDetected: false
         };
@@ -1147,37 +1147,51 @@
     var w = grayMat.cols;
     var h = grayMat.rows;
 
-    // 1. 缩放至 1/4 尺寸估计低频光照场（速度提升 16 倍以上）
-    var smallW = Math.max(64, Math.round(w * 0.25));
-    var smallH = Math.max(64, Math.round(h * 0.25));
+    // 光照除法 v2（2026-12-12 参考图实测调优）：
+    // 旧版核太小，灰色底纹框被吸进背景场除掉（三模式全洗白 255）；
+    // 改为长边 320 小图 + 大核膨胀（核≈短边 10%，大于典型底纹块宽）、
+    // 增益钳制 [0.85, 1.8] 目标纸白 246、灰区保护 LUT。
+    // 实测灰框 226 vs 纸面 239（旧版 255 vs 255），折痕阴影仍基本消除。
+    var smallW = 320;
+    var smallH = Math.max(64, Math.round(h * smallW / w));
+    if (h > w) { smallH = 320; smallW = Math.max(64, Math.round(w * smallH / h)); }
     var small = track(new cv.Mat());
     cv.resize(grayMat, small, new cv.Size(smallW, smallH), 0, 0, cv.INTER_AREA);
 
-    // 2. 椭圆核膨胀抹除深色文字（核宽随图像分辨率动态缩放）
-    var dilateSize = Math.max(3, Math.round(smallW / 70) | 1);
+    var dilateSize = Math.max(15, Math.round(Math.min(smallW, smallH) * 0.10) | 1);
     var kernel = track(cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(dilateSize, dilateSize)));
     var dilated = track(new cv.Mat());
     cv.dilate(small, dilated, kernel);
 
-    // 3. 大核高斯模糊得到平滑光照背景图（核宽约为 smallW 的 1/12，保证奇数）
-    var blurSize = Math.max(15, Math.round(smallW / 12) | 1);
     var bgSmall = track(new cv.Mat());
-    cv.GaussianBlur(dilated, bgSmall, new cv.Size(blurSize, blurSize), 0);
+    cv.GaussianBlur(dilated, bgSmall, new cv.Size(0, 0), 0.35 * dilateSize);
 
-    // 4. 双线性放大回原图尺寸
     var bg = track(new cv.Mat());
     cv.resize(bgSmall, bg, new cv.Size(w, h), 0, 0, cv.INTER_LINEAR);
 
-    // 5. 钳制背景图下限为 15，防止极端死黑阴影处除零溢出
-    // 原地遍历 bg.data 钳制，不再额外分配整图大小的 floor Mat（3508px 图省约 8.7 MB WASM 堆）
+    // 逐像素增益钳制除法（原地写回 bg 复用内存，不额外分配整图 Mat）
+    var srcData = grayMat.data;
     var bgData = bg.data;
     for (var bi = 0, blen = bgData.length; bi < blen; bi++) {
-      if (bgData[bi] < 15) bgData[bi] = 15;
+      var bgv = bgData[bi] < 15 ? 15 : bgData[bi];
+      var gain = 246 / bgv;
+      if (gain > 1.8) gain = 1.8;
+      else if (gain < 0.85) gain = 0.85;
+      var v = srcData[bi] * gain;
+      bgData[bi] = v > 255 ? 255 : v;
     }
 
-    // 6. 除法归一化：out = saturate_cast<uchar>(gray / bg * 255)
+    // 灰区保护 LUT：175~238 段轻压暗保住底纹层次，242 以上软截断不顶死白
+    var lutData = new Uint8Array(256);
+    for (var li = 0; li < 256; li++) {
+      var lv = li;
+      if (lv >= 175 && lv <= 238) lv = 175 + (lv - 175) * 0.88;
+      else if (lv > 242) lv = 242 + (lv - 242) * 0.65;
+      lutData[li] = Math.round(Math.min(255, lv));
+    }
+    var lutMat = track(cv.matFromArray(1, 256, cv.CV_8UC1, Array.from(lutData)));
     var outNorm = track(new cv.Mat());
-    cv.divide(grayMat, bg, outNorm, 255.0);
+    cv.LUT(bg, lutMat, outNorm);
     return outNorm;
   }
 
@@ -1314,6 +1328,52 @@
 
     var finalGray = track(new cv.Mat());
     cv.max(softBw, bgMask, finalGray);
+
+    // 反白标签保护（2026-12-12 实测：「例4」「解题锦囊」白字黑底被 Sauvola
+    // 打成斑驳噪点）：暗像素密度高的连通区视为黑底标签，区内按原亮度
+    // 硬阈值还原白字黑底，其余区域不动。
+    try {
+      var hPx = rgbaMat.rows;
+      var darkBin = track(new cv.Mat(hPx, w, cv.CV_8UC1));
+      var normData = norm.data;
+      var darkData = darkBin.data;
+      for (var di = 0, dlen = darkData.length; di < dlen; di++) {
+        darkData[di] = normData[di] < 110 ? 255 : 0;
+      }
+      var densWin = Math.max(11, Math.round(w / 50) | 1);
+      var density = track(new cv.Mat());
+      cv.blur(darkBin, density, new cv.Size(densWin, densWin));
+      var labelMask = track(new cv.Mat(hPx, w, cv.CV_8UC1));
+      var densData = density.data;
+      var maskData2 = labelMask.data;
+      for (var mi = 0, mlen = maskData2.length; mi < mlen; mi++) {
+        maskData2[mi] = densData[mi] > 140 ? 255 : 0; // 暗密度 >55%
+      }
+      var closeKernel = track(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(11, 11)));
+      cv.morphologyEx(labelMask, labelMask, cv.MORPH_CLOSE, closeKernel);
+      var labelContours = track(new cv.MatVector());
+      var labelHierarchy = track(new cv.Mat());
+      cv.findContours(labelMask, labelContours, labelHierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+      var minLabelArea = Math.max(600, w * hPx * 0.0004);
+      var finalData = finalGray.data;
+      for (var ci = 0; ci < labelContours.size(); ci++) {
+        var ccnt = labelContours.get(ci);
+        var carea = cv.contourArea(ccnt);
+        if (carea >= minLabelArea) {
+          var rect = cv.boundingRect(ccnt);
+          for (var ry = rect.y; ry < rect.y + rect.height; ry++) {
+            var rowOff2 = ry * w;
+            for (var rx = rect.x; rx < rect.x + rect.width; rx++) {
+              var idx = rowOff2 + rx;
+              if (maskData2[idx] > 0) finalData[idx] = normData[idx] > 140 ? 255 : 0;
+            }
+          }
+        }
+        ccnt.delete();
+      }
+    } catch (labelErr) {
+      console.warn('[ScanModule] 反白标签保护异常，跳过:', labelErr);
+    }
 
     var outRgba = track(new cv.Mat());
     cv.cvtColor(finalGray, outRgba, cv.COLOR_GRAY2RGBA);
