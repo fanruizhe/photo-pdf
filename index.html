@@ -1,0 +1,3540 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="description" content="把照片拼成 PDF，或扫描优化成专业扫描件，全部在手机本地处理，不上传。" />
+<!-- PWA：添加到 iPhone 主屏幕后全屏运行、离线可用（GitHub Pages 等静态托管） -->
+<link rel="manifest" href="assets/manifest.webmanifest" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef2f6" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e141b" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="照片转PDF" />
+<link rel="apple-touch-icon" href="assets/icon-192.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
+<link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png" />
+<title>照片转 PDF</title>
+<style>
+  :root{
+    --bg:#eef2f6; --card:#ffffff; --card2:#f6f9fb; --ink:#16222e; --sub:#5b6b7a;
+    --line:#d7e0e8; --accent:#0e7c86; --accent-ink:#ffffff; --accent-soft:#e0f2f3;
+    --cta:#e4572e; --cta-ink:#ffffff; --danger:#c0392b; --ok:#1e7d46;
+    --shadow:0 1px 3px rgba(22,34,46,.08),0 8px 24px rgba(22,34,46,.06);
+    --radius:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0e141b; --card:#18222d; --card2:#1e2a37; --ink:#e8eff5; --sub:#9db0c0;
+      --line:#2b3b4a; --accent:#2fb3bf; --accent-ink:#06272b; --accent-soft:#12333a;
+      --cta:#f06a3d; --cta-ink:#ffffff; --danger:#ff8a7a; --ok:#5fce8f;
+      --shadow:0 1px 3px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+    line-height:1.55;
+    padding-bottom:calc(96px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  }
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer}
+  main{max-width:880px;margin:0 auto;padding:18px 16px 8px}
+
+  .privacy{
+    display:flex;gap:10px;align-items:flex-start;background:var(--accent-soft);
+    border-radius:var(--radius);padding:12px 14px;font-size:14px;margin-bottom:16px;
+  }
+  .privacy svg{flex:none;margin-top:2px}
+  .privacy b{color:var(--accent)}
+
+  .install-hint{
+    display:flex;gap:10px;align-items:flex-start;background:var(--card);
+    border:1px solid var(--line);border-radius:var(--radius);
+    padding:12px 14px;font-size:14px;margin-bottom:16px;box-shadow:var(--shadow);
+  }
+  .install-hint svg{flex:none;margin-top:2px}
+  .install-hint b{color:var(--accent)}
+  .install-hint .close{
+    flex:none;margin-left:auto;width:36px;height:36px;border:0;border-radius:10px;
+    background:transparent;color:var(--sub);font-size:15px;line-height:1;
+  }
+  .install-hint .close:active{background:var(--accent-soft);color:var(--accent)}
+
+  section{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-bottom:16px}
+  h2{font-size:17px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+  h2 .step{
+    flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);
+    font-size:13px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;
+  }
+  .hint{color:var(--sub);font-size:13px;margin:0 0 14px}
+
+  /* 上传区 */
+  .dropzone{
+    border:2px dashed var(--line);border-radius:var(--radius);background:var(--card2);
+    text-align:center;padding:34px 16px;transition:border-color .15s,background .15s;
+  }
+  .dropzone.drag{border-color:var(--accent);background:var(--accent-soft)}
+  .dropzone .big{font-size:17px;font-weight:600;margin:10px 0 4px}
+  .dropzone .small{color:var(--sub);font-size:13px;margin:0 0 16px}
+  .dropzone.compact{padding:16px}
+  .dropzone.compact .big{font-size:15px;margin:0}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;
+    min-height:48px;padding:10px 22px;font-size:16px;font-weight:600;background:var(--accent);color:var(--accent-ink);
+  }
+  .btn:active{transform:scale(.98)}
+  .btn.ghost{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+  .dz-btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .dz-btns .btn{flex:1 1 0;min-width:0;max-width:260px;min-height:54px;font-size:16px;padding:10px 8px;white-space:nowrap}
+  .btn.small{min-height:40px;font-size:14px;padding:6px 16px;border-radius:10px}
+
+  .listbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0 10px;flex-wrap:wrap}
+  .listbar .sum{font-size:14px;color:var(--sub)}
+  .listbar .sum b{color:var(--ink)}
+  .linkbtn{background:none;border:0;color:var(--danger);font-size:14px;min-height:40px;padding:6px 8px}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+  @media (max-width:480px){.grid{grid-template-columns:repeat(2,1fr)}}
+  .thumb{
+    border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card2);
+    display:flex;flex-direction:column;
+  }
+  .thumb.dragging{opacity:.45;outline:2px solid var(--accent)}
+  .thumb .ph{position:relative;aspect-ratio:1/1;background:#00000010;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .thumb .ph img{width:100%;height:100%;object-fit:contain;transition:transform .2s;pointer-events:none}
+  .thumb .idx{
+    position:absolute;top:8px;left:8px;background:rgba(10,20,28,.72);color:#fff;font-size:12px;font-weight:700;
+    min-width:24px;height:24px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;padding:0 7px;
+  }
+  .thumb .handle{
+    position:absolute;top:4px;right:4px;width:40px;height:40px;border:0;border-radius:10px;
+    background:rgba(10,20,28,.55);color:#fff;font-size:17px;touch-action:none;cursor:grab;line-height:1;
+  }
+  .thumb .meta{padding:8px 10px 2px;font-size:12px;color:var(--sub);word-break:break-all}
+  .thumb .meta .name{color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .thumb .ops{display:flex;justify-content:space-between;padding:4px 4px 6px}
+  .thumb .ops button{
+    width:40px;height:40px;border:0;border-radius:10px;background:transparent;color:var(--sub);font-size:16px;line-height:1;
+  }
+  .thumb .ops button:active{background:var(--accent-soft);color:var(--accent)}
+  .thumb .ops button.del:active{background:#fbe9e7;color:var(--danger)}
+
+  /* 选项卡片 */
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:560px){.modes{grid-template-columns:1fr}}
+  .mode{
+    text-align:left;border:1.5px solid var(--line);border-radius:14px;background:var(--card2);
+    padding:14px;min-height:64px;display:flex;gap:12px;align-items:flex-start;width:100%;
+  }
+  .mode .radio{
+    flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line);margin-top:2px;position:relative;
+  }
+  .mode[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft)}
+  .mode[aria-checked="true"] .radio{border-color:var(--accent)}
+  .mode[aria-checked="true"] .radio::after{
+    content:"";position:absolute;inset:3px;border-radius:50%;background:var(--accent);
+  }
+  .mode .t{font-weight:600;font-size:15px}
+  .mode .d{color:var(--sub);font-size:13px;margin-top:2px}
+
+  /* 设置 */
+  .field{margin-bottom:16px}
+  .field:last-child{margin-bottom:0}
+  .field label,.field .flabel{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
+  .seg{display:flex;flex-wrap:wrap;gap:8px}
+  .seg button{
+    border:1.5px solid var(--line);background:var(--card2);border-radius:999px;
+    min-height:42px;padding:7px 16px;font-size:14px;
+  }
+  .seg button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:700}
+  .note{color:var(--sub);font-size:12.5px;margin-top:6px}
+  .settings.off{opacity:.45;pointer-events:none}
+  input[type="text"]{
+    width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:12px;background:var(--card2);
+    padding:10px 14px;font-size:16px;
+  }
+  input[type="text"]:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+  .qrow{display:flex;align-items:center;gap:14px}
+  input[type="range"]{flex:1;min-height:40px;accent-color:var(--accent)}
+  .qval{font-weight:700;color:var(--accent);min-width:52px;text-align:right;font-variant-numeric:tabular-nums}
+
+  /* 消息与结果 */
+  .msg{display:none;border-radius:12px;padding:12px 14px;font-size:14px;margin-bottom:16px;white-space:pre-line}
+  .msg.show{display:block}
+  .msg.err{background:#fdecea;color:#8c2b1f}
+  .msg.ok{background:#e6f5ec;color:#14532d}
+  @media (prefers-color-scheme: dark){
+    .msg.err{background:#3d1d18;color:#ffb4a2}
+    .msg.ok{background:#14301f;color:#8fe3ae}
+  }
+  .result{display:none;border:1.5px solid var(--ok);border-radius:var(--radius);padding:16px;margin-bottom:16px;background:var(--card)}
+  .result.show{display:block}
+  .result .rt{font-weight:700;font-size:16px;word-break:break-all}
+  .result .rd{color:var(--sub);font-size:13.5px;margin:4px 0 14px}
+  .result .rbtns{display:flex;gap:10px;flex-wrap:wrap}
+
+  /* 底部生成栏 */
+  .dock{
+    position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);
+    border-top:1px solid var(--line);box-shadow:0 -6px 24px rgba(22,34,46,.10);
+    padding:12px 16px calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  }
+  .dock-in{max-width:880px;margin:0 auto}
+  .dock-row{display:flex;align-items:center;gap:14px}
+  .dock .count{font-size:14px;color:var(--sub);flex:none}
+  .dock .count b{color:var(--ink);font-size:16px}
+  #generateBtn{
+    flex:1;min-height:54px;border:0;border-radius:14px;background:var(--cta);color:var(--cta-ink);
+    font-size:17px;font-weight:700;
+  }
+  #generateBtn:disabled{opacity:.45;cursor:not-allowed}
+  #generateBtn:not(:disabled):active{transform:scale(.99)}
+  .progress{display:none;margin-bottom:10px}
+  .progress.show{display:block}
+  .progress .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+  .progress .fill{height:100%;width:0;background:var(--accent);border-radius:4px;transition:width .2s}
+  .progress .ptext{font-size:13px;color:var(--sub);margin-top:6px}
+  .hidden{display:none!important}
+
+  /* 扫描件 */
+  .scanbar{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    background:var(--accent-soft);border-radius:14px;padding:12px 14px;margin:4px 0 10px;
+  }
+  .scanbar .scanbar-t{font-weight:700;font-size:15px}
+  .scanbar .scanbar-t span{display:block;font-weight:400;font-size:12.5px;color:var(--sub);margin-top:1px}
+  .scanbar .seg{margin-left:auto}
+  .scanbar .seg button{min-height:40px;padding:6px 14px;background:var(--card)}
+  .scanbar .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .thumb .badge{
+    display:inline-block;background:var(--accent);color:var(--accent-ink);font-size:11.5px;font-weight:700;
+    border-radius:999px;padding:2px 9px;margin-top:5px;
+  }
+  .thumb .scanrow{display:flex;gap:6px;padding:2px 8px 10px}
+  .thumb .scanrow button{
+    flex:1;min-height:42px;border-radius:10px;border:1.5px solid var(--accent);
+    background:transparent;color:var(--accent);font-size:13.5px;font-weight:700;padding:6px 4px;
+  }
+  .thumb .scanrow button:active{background:var(--accent-soft)}
+  .thumb .scanrow button.restore{flex:0 0 auto;border-color:var(--line);color:var(--sub);font-weight:400;padding:6px 10px}
+  .scan-modal{
+    position:fixed;inset:0;z-index:60;background:#0d0d0f;color:#fff;
+    display:flex;flex-direction:column;
+  }
+  .scan-modal.hidden{display:none!important}
+  .scan-head{
+    flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+    padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;background:#1c1c1e;
+  }
+  .scan-title{font-size:16px;font-weight:700}
+  .scan-modes{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+  .scan-modes label{
+    display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:6px 12px;
+    border:1.5px solid rgba(255,255,255,.25);border-radius:999px;font-size:14px;cursor:pointer;
+  }
+  .scan-modes label:has(input:checked){background:#0a84ff;border-color:#0a84ff;font-weight:700}
+  .scan-modes input{accent-color:#fff;width:16px;height:16px;margin:0}
+  #scanClose{
+    flex:none;width:42px;height:42px;border:0;border-radius:50%;
+    background:rgba(255,255,255,.12);color:#fff;font-size:17px;line-height:1;
+  }
+  #scanClose:disabled{opacity:.35}
+  .scan-status{
+    flex:none;display:none;padding:9px 14px;background:#2c2c2e;color:#ffd60a;
+    font-size:13.5px;text-align:center;
+  }
+  .scan-status.show{display:block}
+  .scan-status.err{color:#ff9d94}
+  .scan-mount{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  .scan-center{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:16px;padding:24px;text-align:center;color:#d1d1d6;font-size:15px;line-height:1.6;
+  }
+  .scan-center .btn{min-width:180px}
+  .scan-progress{width:min(420px,86vw);height:8px;border-radius:4px;background:rgba(255,255,255,.16);overflow:hidden}
+  .scan-progress i{display:block;height:100%;width:0;background:#0a84ff;border-radius:4px;transition:width .45s ease}
+  .scan-progress i.busy{animation:enginePulse 1.2s ease-in-out infinite alternate}
+  @keyframes enginePulse{from{opacity:.55}to{opacity:1}}
+  @media (prefers-reduced-motion: reduce){.scan-progress i.busy{animation:none}}
+  .engine-title{font-size:17px;font-weight:700;color:#fff}
+  .engine-stage{font-size:15px;color:#e8e8ed}
+  .engine-meta{font-size:13.5px;color:#aeaeb2;font-variant-numeric:tabular-nums}
+  .engine-meta b{color:#fff;font-weight:700}
+  .engine-hint{font-size:13px;color:#8e8e93;max-width:420px}
+  .scanbar .engine-status{display:block;font-weight:400;font-size:12.5px;color:var(--accent);margin-top:2px}
+  .bw-png-toggle{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--sub);cursor:pointer;min-height:40px;padding:4px 2px}
+  .bw-png-toggle input{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}
+  .scan-head .bw-png-toggle{color:#d1d1d6;font-size:13px;min-height:40px}
+  .scan-head .bw-png-toggle input{accent-color:#0a84ff}
+</style>
+</head>
+<body>
+<main>
+  <div class="privacy" role="note">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6l7-3z" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 12l2 2 4-4" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><b>照片只在你的浏览器里处理，不会上传到任何服务器。</b>关掉页面后，照片和生成的文件都不会留在这里。</div>
+  </div>
+
+  <div class="install-hint hidden" id="installHint" role="note">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15V4m0 0L8.5 7.5M12 4l3.5 3.5" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <div><b>当 App 用：</b>点 Safari 底部「分享」→「添加到主屏幕」，之后从主屏幕打开，全屏运行，断网也能用。</div>
+    <button type="button" class="close" id="installHintClose" aria-label="关闭提示">✕</button>
+  </div>
+
+  <div class="msg" id="msg" role="status" aria-live="polite"></div>
+
+  <section aria-labelledby="h1">
+    <h2 id="h1"><span class="step">1</span>添加照片</h2>
+    <p class="hint">可以从相册一次选多张，也可以点「拍照」现拍——拍完一张会自动加到列表里，再点一次就能连拍下一张。添加后能拖动排序、旋转、删除，还能一键变成专业扫描件（自动找边、拉直、去阴影）。</p>
+    <div class="dropzone" id="dropzone">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" stroke="var(--accent)" stroke-width="1.7"/><circle cx="8.5" cy="10" r="1.6" fill="var(--accent)"/><path d="M5 17l4.5-4 3 2.6L16 12l3 3.4" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <p class="big" id="dzTitle">选照片、拍照，或把照片拖到这里</p>
+      <p class="small" id="dzSub">相册可以多选；拍照一次拍一张，拍完自动追加，可以连拍多张</p>
+      <div class="dz-btns">
+        <button type="button" class="btn" id="pickBtn">从相册选择</button>
+        <button type="button" class="btn ghost" id="cameraBtn">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8h2.2l1.6-2.4A1 1 0 0 1 8.6 5h6.8a1 1 0 0 1 .8.6L17.8 8H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13.5" r="3.4" stroke="currentColor" stroke-width="1.8"/></svg>
+          <span id="cameraBtnText">拍照</span>
+        </button>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*,.heic,.heif" multiple class="hidden" aria-label="从相册选择照片" />
+    <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden" aria-label="拍照" />
+    <div id="listWrap" class="hidden">
+      <div class="listbar">
+        <div class="sum" id="sumText"></div>
+        <button type="button" class="linkbtn" id="clearBtn">清空全部</button>
+      </div>
+      <div class="scanbar">
+        <div class="scanbar-t">扫描件<span>自动找边 · 拉直 · 去阴影，无水印、不限页数</span><span class="engine-status" id="enginePreloadStatus">扫描引擎约 10.4 MB，添加照片后会后台加载并启动，点扫描秒开</span></div>
+        <div class="seg" data-group="batchMode" role="group" aria-label="全部扫描的增强模式">
+          <button type="button" data-value="color" aria-pressed="true">彩色</button>
+          <button type="button" data-value="gray" aria-pressed="false">灰度</button>
+          <button type="button" data-value="bw" aria-pressed="false">黑白</button>
+        </div>
+        <button type="button" class="btn small" id="batchScanBtn">全部扫描</button>
+        <label class="bw-png-toggle" title="黑白默认导出 95% JPEG；打开后改为无损 PNG"><input type="checkbox" class="bw-png-checkbox" />黑白无损 PNG（文件较大）</label>
+      </div>
+      <div class="grid" id="grid"></div>
+      <p class="note">「全部扫描」按自动框选逐页处理；个别页框得不准，点卡片上的「重新扫描」拖角微调（带放大镜）。导出长边最高 3508px（约 A4 300 DPI），每页实际分辨率标在卡片上；黑白默认 95% JPEG（柔边灰度字肉眼与无损无异），打开上方「黑白无损 PNG」开关才导出无损 PNG；灰度/彩色为 96% 高质量 JPEG。为避免手机发烫：找边只跑一次、点确认后才生成高清图、多页逐页串行处理，全部在本机完成、不上传。扫描引擎约 10.4 MB，添加照片后会立即在后台下载并一次性启动（启动后静置不耗电），点扫描基本秒开；没选图时不会加载。</p>
+      <p class="note">排序：按住卡片右上角的 ⠿ 拖动，或用卡片下方的 ← → 移动。PDF 里照片的顺序和这里一致。</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="h2">
+    <h2 id="h2"><span class="step">2</span>选择输出方式</h2>
+    <p class="hint">四种方式任选一种，生成后会自动开始下载。</p>
+    <div class="modes" role="radiogroup" aria-label="输出方式" id="modes">
+      <button type="button" class="mode" role="radio" aria-checked="true" data-mode="merge-pdf">
+        <span class="radio"></span>
+        <span><span class="t">合并为一个 PDF</span><div class="d">所有照片合成一个 PDF，每张照片一页，直接下载</div></span>
+      </button>
+      <button type="button" class="mode" role="radio" aria-checked="false" data-mode="merge-pdf-zip">
+        <span class="radio"></span>
+        <span><span class="t">合并 PDF 打包为 ZIP</span><div class="d">先合并成一个 PDF，再把这个 PDF 装进 ZIP 压缩包下载</div></span>
+      </button>
+      <button type="button" class="mode" role="radio" aria-checked="false" data-mode="each-pdf-zip">
+        <span class="radio"></span>
+        <span><span class="t">每张单独 PDF 打包 ZIP</span><div class="d">每张照片生成一个 PDF，全部打包进一个 ZIP</div></span>
+      </button>
+      <button type="button" class="mode" role="radio" aria-checked="false" data-mode="original-zip">
+        <span class="radio"></span>
+        <span><span class="t">原图打包 ZIP</span><div class="d">不转 PDF，把照片原文件打包进一个 ZIP</div></span>
+      </button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h3" id="settingsSection">
+    <h2 id="h3"><span class="step">3</span>PDF 设置</h2>
+    <p class="hint" id="settingsHint">默认设置就能直接用，想调整再改这里。</p>
+    <div class="settings" id="settings">
+      <div class="field">
+        <span class="flabel">页面尺寸</span>
+        <div class="seg" data-group="pageSize">
+          <button type="button" data-value="a4" aria-pressed="true">A4</button>
+          <button type="button" data-value="letter" aria-pressed="false">Letter</button>
+          <button type="button" data-value="original" aria-pressed="false">按照片原尺寸</button>
+        </div>
+        <div class="note" id="pageSizeNote"></div>
+      </div>
+      <div class="field">
+        <span class="flabel">页面方向</span>
+        <div class="seg" data-group="orientation">
+          <button type="button" data-value="auto" aria-pressed="true">自动（跟随照片）</button>
+          <button type="button" data-value="portrait" aria-pressed="false">竖版</button>
+          <button type="button" data-value="landscape" aria-pressed="false">横版</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="flabel">页边距</span>
+        <div class="seg" data-group="margin">
+          <button type="button" data-value="none" aria-pressed="false">无边距</button>
+          <button type="button" data-value="small" aria-pressed="true">小边距</button>
+          <button type="button" data-value="large" aria-pressed="false">大边距</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="flabel">照片适配</span>
+        <div class="seg" data-group="fit">
+          <button type="button" data-value="contain" aria-pressed="true">完整显示（不裁切）</button>
+          <button type="button" data-value="cover" aria-pressed="false">填满页面（裁切边缘）</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="quality">图片质量 <span style="color:var(--sub);font-weight:400">（越高越清晰，文件越大）</span></label>
+        <div class="qrow">
+          <input type="range" id="quality" min="40" max="100" step="1" value="85" />
+          <span class="qval" id="qualityVal">85%</span>
+        </div>
+        <div class="note">普通照片按此质量嵌入；扫描件不受滑杆影响，始终高清嵌入（黑白默认 95% JPEG、打开无损开关后为 PNG，灰度/彩色 96%），不偷偷降清晰度。</div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h4">
+    <h2 id="h4"><span class="step">4</span>文件名</h2>
+    <p class="hint">下载的文件会用这个名字，后缀（.pdf / .zip）自动加上。</p>
+    <input type="text" id="filename" maxlength="80" autocomplete="off" />
+  </section>
+
+  <div class="result" id="result">
+    <div class="rt" id="resultTitle"></div>
+    <div class="rd" id="resultDesc"></div>
+    <div class="rbtns">
+      <button type="button" class="btn" id="downloadBtn">再次下载</button>
+      <button type="button" class="btn ghost hidden" id="shareBtn">分享 / 保存到文件</button>
+    </div>
+    <p class="note" style="margin-top:12px">如果刚才没有自动下载（有些浏览器会拦），点上面的按钮就行。iPhone 上也可以用「分享 / 保存到文件」存到「文件」App。</p>
+  </div>
+</main>
+
+<div class="scan-modal hidden" id="scanModal" role="dialog" aria-modal="true" aria-label="扫描件">
+  <div class="scan-head">
+    <div class="scan-title" id="scanTitle">扫描优化</div>
+    <div class="scan-modes" role="radiogroup" aria-label="扫描增强模式" id="scanModes">
+      <label><input type="radio" name="scanMode" value="original" />原图</label>
+      <label><input type="radio" name="scanMode" value="bw" />黑白</label>
+      <label><input type="radio" name="scanMode" value="gray" />灰度</label>
+      <label><input type="radio" name="scanMode" value="color" checked />彩色增强</label>
+    </div>
+    <label class="bw-png-toggle" title="黑白默认导出 95% JPEG；打开后改为无损 PNG"><input type="checkbox" class="bw-png-checkbox" />黑白无损 PNG（文件较大）</label>
+    <button type="button" id="scanClose" aria-label="关闭扫描">✕</button>
+  </div>
+  <div class="scan-status" id="scanStatus" role="status" aria-live="polite"></div>
+  <div class="scan-mount" id="scanMount"></div>
+</div>
+
+<div class="dock">
+  <div class="dock-in">
+    <div class="progress" id="progress">
+      <div class="bar"><div class="fill" id="progressFill"></div></div>
+      <div class="ptext" id="progressText">正在生成…</div>
+    </div>
+    <div class="dock-row">
+      <div class="count" id="dockCount">还没有照片</div>
+      <button type="button" id="generateBtn" disabled>生成并下载</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/jspdf.umd.min.js"></script>
+<script src="assets/jszip.min.js"></script>
+<!-- 扫描模块：Gemini 4 Neon 生成的 ScanModule（自动找边/拖角放大镜/透视拉直/光照除法去阴影/三模式），
+     增量升级：Sauvola 黑白阈值、灰度保边滤波、源图 3600px 上限、OpenCV 本地懒加载、加载器 thenable 修复。 -->
+<script>
+(function (global) {
+  'use strict';
+
+  /**
+   * 常量配置（针对 iPhone 18 Pro Max + iOS Safari 调优）
+   * iOS Safari 单 Canvas 硬像素上限为 16,777,216 (4096x4096)
+   */
+  var CONFIG = {
+    // OpenCV.js 懒加载源列表（按顺序失败自动切换；离线部署时可传自定义本地路径）
+    DEFAULT_OPENCV_URLS: [
+      'assets/opencv.js',
+      'https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js',
+      'https://docs.opencv.org/4.10.0/opencv.js'
+    ],
+    LOAD_RETRIES: 0,
+    LOAD_TIMEOUT_MS: 15000,        // 本地源下载上限，超时立刻切备用源
+    BACKUP_TIMEOUT_MS: 15000,      // 每个备用源下载上限
+    INIT_TIMEOUT_MS: 15000,        // 脚本下载后 WASM 初始化上限
+    TOTAL_TIMEOUT_MS: 60000,       // 全部源合计总等待上限，超时明确报错可重试
+
+    // 分辨率与显存红线
+    DETECT_MAX_EDGE: 500,          // L1 检测层长边
+    EDITOR_MAX_EDGE: 2048,         // L2 拖角预览层长边（Retina 放大镜清晰）
+    EXPORT_MAX_EDGE: 3508,         // L3 导出长边（A4 300DPI）
+    SOURCE_MAX_EDGE: 3600,         // 源图解码安全单边上限
+    MAX_CANVAS_PIXELS: 15800000,   // 留出安全余量，严格低于 iOS 16,777,216 上限
+
+    // 交互参数
+    HANDLE_HIT_RADIUS: 42,         // 角点触控命中半径 (CSS px)
+    EDGE_HIT_RADIUS: 36,           // 边中点触控命中半径 (CSS px)
+    LOUPE_SIZE: 112,               // 放大镜直径 (CSS px)
+    LOUPE_ZOOM: 2.6,               // 放大镜倍率
+    MIN_QUAD_RATIO: 0.10           // 任意两角最小间距占比（防折叠）
+  };
+
+  var _cv = null;
+  var _initPromise = null;
+  var _styleInjected = false;
+  var _progressListeners = [];
+  var _lastProgress = null;
+
+  function broadcastProgress(info) {
+    _lastProgress = info;
+    _progressListeners.slice().forEach(function (fn) {
+      try { fn(info); } catch (e) {}
+    });
+  }
+  function addProgressListener(fn) {
+    if (typeof fn !== 'function') return function () {};
+    _progressListeners.push(fn);
+    if (_lastProgress) { try { fn(_lastProgress); } catch (e) {} }
+    return function () {
+      var i = _progressListeners.indexOf(fn);
+      if (i >= 0) _progressListeners.splice(i, 1);
+    };
+  }
+  function isReady() {
+    return !!(_cv && typeof _cv.Mat === 'function');
+  }
+
+  /* ============================================================================
+   * 1. 基础工具：Canvas 显存释放、Mat 生命周期追踪器、几何计算
+   * ========================================================================== */
+
+  /** 强制释放临时 Canvas 的 WebKit Backing Store，防止 iOS 显存池耗尽 */
+  function releaseCanvas(canvas) {
+    if (!canvas) return;
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+
+  /** 创建锁定 sRGB 色彩空间的 2D 上下文（避免 iPhone Display P3 + HDR 彩扫偏色） */
+  function getSrgb2dContext(canvas, willReadFrequently) {
+    var opts = { colorSpace: 'srgb', willReadFrequently: !!willReadFrequently };
+    try {
+      var ctx = canvas.getContext('2d', opts);
+      if (ctx) return ctx;
+    } catch (e) {
+      // 旧环境不支持 colorSpace 选项时降级
+    }
+    return canvas.getContext('2d', { willReadFrequently: !!willReadFrequently });
+  }
+
+  /**
+   * RAII 风格 OpenCV Mat/MatVector/CLAHE 资源追踪器
+   * 任何异常都能在 finally 逆序释放全部 WASM 堆内存
+   */
+  function withMatScope(fn) {
+    var pool = [];
+    function track(obj) {
+      if (obj && typeof obj.delete === 'function') {
+        pool.push(obj);
+      }
+      return obj;
+    }
+    try {
+      return fn(track);
+    } finally {
+      for (var i = pool.length - 1; i >= 0; i--) {
+        try {
+          pool[i].delete();
+        } catch (e) {
+          // 忽略已被提前手动释放的对象
+        }
+      }
+    }
+  }
+
+  function ensureCvReady() {
+    if (!_cv || typeof _cv.Mat !== 'function') {
+      throw new Error('OpenCV.js 尚未初始化，请先调用 await ScanModule.init()');
+    }
+    return _cv;
+  }
+
+  function clamp(v, min, max) {
+    return v < min ? min : (v > max ? max : v);
+  }
+
+  function getSourceSize(src) {
+    if (!src) throw new Error('无效的图像输入源');
+    var w = src.naturalWidth || src.videoWidth || src.width || 0;
+    var h = src.naturalHeight || src.videoHeight || src.height || 0;
+    if (!w || !h) throw new Error('无法读取图像尺寸');
+    return { width: w, height: h };
+  }
+
+  /**
+   * 将 ImageBitmap / HTMLCanvasElement / HTMLImageElement 转为满足分辨率与像素上限的 Canvas
+   * 返回 { canvas, width, height, isTemp }，调用方须在 finally 中释放 isTemp === true 的 Canvas
+   */
+  function toSafeCanvas(source, maxEdge, maxPixels) {
+    var size = getSourceSize(source);
+    var srcW = size.width;
+    var srcH = size.height;
+
+    var edgeLimit = maxEdge || CONFIG.SOURCE_MAX_EDGE;
+    var pixelLimit = maxPixels || CONFIG.MAX_CANVAS_PIXELS;
+
+    var scaleEdge = edgeLimit / Math.max(srcW, srcH);
+    var scaleArea = Math.sqrt(pixelLimit / (srcW * srcH));
+    var scale = Math.min(1, scaleEdge, scaleArea);
+
+    var dstW = Math.max(1, Math.round(srcW * scale));
+    var dstH = Math.max(1, Math.round(srcH * scale));
+
+    // 若输入本身已是安全尺寸的 Canvas，直接复用避免多余显存拷贝
+    if (source instanceof HTMLCanvasElement && scale === 1) {
+      return { canvas: source, width: srcW, height: srcH, isTemp: false };
+    }
+
+    var canvas = document.createElement('canvas');
+    canvas.width = dstW;
+    canvas.height = dstH;
+    var ctx = getSrgb2dContext(canvas, true);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, 0, 0, dstW, dstH);
+
+    return { canvas: canvas, width: dstW, height: dstH, isTemp: true };
+  }
+
+  /** 像素数组快速构造 256 级分段线性 + Gamma LUT */
+  function createToneLutMat(cv, track, blackPt, whitePt, gamma) {
+    var arr = new Uint8Array(256);
+    var span = Math.max(1, whitePt - blackPt);
+    for (var i = 0; i < 256; i++) {
+      var t = clamp((i - blackPt) / span, 0, 1);
+      arr[i] = Math.round(Math.pow(t, gamma) * 255);
+    }
+    return track(cv.matFromArray(1, 256, cv.CV_8UC1, arr));
+  }
+
+  /** 构造 Lab a/b 通道饱和度增益 LUT（以中性灰 128 为中心拉伸） */
+  function createChromaGainLutMat(cv, track, gain) {
+    var arr = new Uint8Array(256);
+    for (var i = 0; i < 256; i++) {
+      arr[i] = clamp(Math.round((i - 128) * gain + 128), 0, 255);
+    }
+    return track(cv.matFromArray(1, 256, cv.CV_8UC1, arr));
+  }
+
+  /** 归一化四角点按顺时针统一排序为 [TL, TR, BR, BL] */
+  function sortCornersClockwise(pts) {
+    if (!pts || pts.length !== 4) {
+      return [
+        { x: 0.08, y: 0.08 },
+        { x: 0.92, y: 0.08 },
+        { x: 0.92, y: 0.92 },
+        { x: 0.08, y: 0.92 }
+      ];
+    }
+
+    var tlIdx = 0, brIdx = 0, trIdx = 0, blIdx = 0;
+    var minSum = Infinity, maxSum = -Infinity;
+    var maxDiff = -Infinity, minDiff = Infinity;
+
+    for (var i = 0; i < 4; i++) {
+      var sum = pts[i].x + pts[i].y;
+      var diff = pts[i].x - pts[i].y;
+      if (sum < minSum) { minSum = sum; tlIdx = i; }
+      if (sum > maxSum) { maxSum = sum; brIdx = i; }
+      if (diff > maxDiff) { maxDiff = diff; trIdx = i; }
+      if (diff < minDiff) { minDiff = diff; blIdx = i; }
+    }
+
+    var unique = {};
+    unique[tlIdx] = true;
+    unique[trIdx] = true;
+    unique[brIdx] = true;
+    unique[blIdx] = true;
+
+    if (Object.keys(unique).length === 4) {
+      return [
+        { x: pts[tlIdx].x, y: pts[tlIdx].y },
+        { x: pts[trIdx].x, y: pts[trIdx].y },
+        { x: pts[brIdx].x, y: pts[brIdx].y },
+        { x: pts[blIdx].x, y: pts[blIdx].y }
+      ];
+    }
+
+    // 极端 45 度菱形导致索引碰撞时，改用质心极角顺时针排序
+    var cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) * 0.25;
+    var cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) * 0.25;
+    var sorted = pts.map(function (p) {
+      return { x: p.x, y: p.y, ang: Math.atan2(p.y - cy, p.x - cx) };
+    }).sort(function (a, b) {
+      return a.ang - b.ang;
+    });
+
+    // 旋转数组使 x+y 最小的点作为 TL (索引 0)
+    var start = 0;
+    var bestSum = Infinity;
+    for (var k = 0; k < 4; k++) {
+      var s = sorted[k].x + sorted[k].y;
+      if (s < bestSum) { bestSum = s; start = k; }
+    }
+
+    var result = [];
+    for (var j = 0; j < 4; j++) {
+      var p = sorted[(start + j) % 4];
+      result.push({ x: p.x, y: p.y });
+    }
+    return result;
+  }
+
+  /** 校验 4 点是否构成合法的凸四边形（无自交、无凹角、边长不退化） */
+  function isValidConvexQuad(pts, minDistRatio) {
+    if (!pts || pts.length !== 4) return false;
+    var minDist = typeof minDistRatio === 'number' ? minDistRatio : CONFIG.MIN_QUAD_RATIO;
+
+    // 1. 任意两点间距校验
+    for (var i = 0; i < 4; i++) {
+      for (var j = i + 1; j < 4; j++) {
+        var d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+        if (d < minDist) return false;
+      }
+    }
+
+    // 2. 四组连续边二维叉积必须严格同号
+    var sign = 0;
+    for (var k = 0; k < 4; k++) {
+      var p0 = pts[k];
+      var p1 = pts[(k + 1) % 4];
+      var p2 = pts[(k + 2) % 4];
+      var cross = (p1.x - p0.x) * (p2.y - p1.y) - (p1.y - p0.y) * (p2.x - p1.x);
+      if (Math.abs(cross) < 1e-4) return false;
+      var curSign = cross > 0 ? 1 : -1;
+      if (sign === 0) {
+        sign = curSign;
+      } else if (curSign !== sign) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /** 校验四个内角余弦值 |cos(theta)| <= maxAbsCos（默认 0.75，即 41°~139°） */
+  function checkCornerAngles(pts, maxAbsCos) {
+    var limit = typeof maxAbsCos === 'number' ? maxAbsCos : 0.75;
+    for (var i = 0; i < 4; i++) {
+      var prev = pts[(i + 3) % 4];
+      var curr = pts[i];
+      var next = pts[(i + 1) % 4];
+      var v1x = prev.x - curr.x;
+      var v1y = prev.y - curr.y;
+      var v2x = next.x - curr.x;
+      var v2y = next.y - curr.y;
+      var denom = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
+      if (denom < 1e-6) return false;
+      var cosVal = (v1x * v2x + v1y * v2y) / denom;
+      if (Math.abs(cosVal) > limit) return false;
+    }
+    return true;
+  }
+
+  /** 数学求解 minAreaRect 四个顶点，避免不同 OpenCV.js 构建版本缺失 RotatedRect.points */
+  function getRotatedRectPoints(rect) {
+    var rad = (rect.angle * Math.PI) / 180;
+    var b = Math.cos(rad) * 0.5;
+    var a = Math.sin(rad) * 0.5;
+    var cx = rect.center.x;
+    var cy = rect.center.y;
+    var w = rect.size.width;
+    var h = rect.size.height;
+    var p0 = { x: cx - a * h - b * w, y: cy + b * h - a * w };
+    var p1 = { x: cx + a * h - b * w, y: cy - b * h - a * w };
+    var p2 = { x: 2 * cx - p0.x, y: 2 * cy - p0.y };
+    var p3 = { x: 2 * cx - p1.x, y: 2 * cy - p1.y };
+    return [p0, p1, p2, p3];
+  }
+
+  /* ============================================================================
+   * 2. OpenCV.js 懒加载器（带下载进度、Promise/WASM 兼容、失败自动重试）
+   * ========================================================================== */
+
+  function resolveOpenCvRuntime(timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var poll = null;
+      var timer = setTimeout(function () {
+        if (!done) {
+          done = true;
+          if (poll) clearInterval(poll);
+          var err = new Error('扫描引擎初始化超时');
+          err.code = 'init-timeout';
+          reject(err);
+        }
+      }, timeoutMs);
+
+      function finish(cvObj) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (poll) clearInterval(poll);
+        _cv = cvObj;
+        // 不能 resolve(cvObj)：cv 是 Emscripten thenable，Promise 同化会无限循环挂死页面
+        resolve(true);
+      }
+
+      function checkReady() {
+        var gCv = global.cv;
+        if (gCv && typeof gCv.Mat === 'function') {
+          finish(gCv);
+          return true;
+        }
+        return false;
+      }
+
+      if (checkReady()) return;
+
+      // 经典 Emscripten 回调（若尚未触发）
+      var gCv0 = global.cv;
+      if (gCv0 && typeof gCv0 === 'object') {
+        var prevCb = gCv0.onRuntimeInitialized;
+        gCv0.onRuntimeInitialized = function () {
+          if (typeof prevCb === 'function') {
+            try { prevCb(); } catch (e) {}
+          }
+          checkReady();
+        };
+      }
+
+      // 轮询兜底：脚本挂载 window.cv 与 WASM 就绪的时机不确定
+      poll = setInterval(checkReady, 40);
+    });
+  }
+
+  function loadScriptFromUrl(url, timeoutMs) {
+    // 直接用 script 标签加载：fetch+Blob 注入大体积 WASM 脚本在 iOS Safari 有挂死风险，
+    // 未真机验证前不替换。script 标签走浏览器缓存（含预加载写入的缓存）与 gzip。
+    // 拿不到真实下载百分比，进度只报阶段，不伪造精确百分比。
+    return new Promise(function (resolve, reject) {
+      var script = document.createElement('script');
+      script.async = true;
+      script.src = url;
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        script.remove();
+        var err = new Error('下载超时');
+        err.code = 'timeout';
+        reject(err);
+      }, timeoutMs);
+      script.onload = function () {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      script.onerror = function () {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        script.remove();
+        var err = new Error('下载失败');
+        err.code = 'error';
+        reject(err);
+      };
+      document.head.appendChild(script);
+    });
+  }
+
+  function sourceLabel(idx) {
+    return idx === 0 ? '本地源' : '备用源 ' + idx;
+  }
+
+  /**
+   * 懒加载并初始化 OpenCV.js
+   * @param {Object|Function} [options] onProgress 回调，或
+   *   { onProgress, urls, retries, timeoutMs(本地源), backupTimeoutMs, initTimeoutMs, totalTimeoutMs }
+   * 进度回调 info: { stage, progress(阶段进度，非真实百分比), message, sourceIndex, sourceCount }
+   * 并发调用共享同一次加载，后来者也能收到后续阶段（关掉弹窗再打开不丢进度）。
+   */
+  function init(options) {
+    var cb = typeof options === 'function' ? options : (options && options.onProgress);
+    if (isReady()) {
+      if (typeof cb === 'function') {
+        cb({ stage: 'ready', progress: 100, message: '扫描引擎已就绪', sourceIndex: 0, sourceCount: 1 });
+      }
+      return Promise.resolve(true);
+    }
+    if (_initPromise) {
+      var offJoin = addProgressListener(cb);
+      return _initPromise.then(function (v) { offJoin(); return v; },
+                                function (e) { offJoin(); throw e; });
+    }
+
+    var opts = typeof options === 'function' ? { onProgress: options } : (options || {});
+    var urls = Array.isArray(opts.urls) && opts.urls.length > 0
+      ? opts.urls
+      : CONFIG.DEFAULT_OPENCV_URLS;
+    var retries = typeof opts.retries === 'number' ? opts.retries : CONFIG.LOAD_RETRIES;
+    var localTimeoutMs = typeof opts.timeoutMs === 'number' ? opts.timeoutMs : CONFIG.LOAD_TIMEOUT_MS;
+    var backupTimeoutMs = typeof opts.backupTimeoutMs === 'number' ? opts.backupTimeoutMs : CONFIG.BACKUP_TIMEOUT_MS;
+    var initTimeoutMs = typeof opts.initTimeoutMs === 'number' ? opts.initTimeoutMs : CONFIG.INIT_TIMEOUT_MS;
+    var totalTimeoutMs = typeof opts.totalTimeoutMs === 'number' ? opts.totalTimeoutMs : CONFIG.TOTAL_TIMEOUT_MS;
+    var deadline = Date.now() + totalTimeoutMs;
+    _lastProgress = null;
+    var off = addProgressListener(cb);
+
+    function remaining() { return deadline - Date.now(); }
+    function totalTimeoutError() {
+      var err = new Error('扫描引擎加载超时（已等约 ' + Math.round(totalTimeoutMs / 1000) + ' 秒）');
+      err.code = 'total-timeout';
+      return err;
+    }
+    function finishOk() {
+      broadcastProgress({ stage: 'ready', progress: 100, message: '扫描引擎已就绪',
+                          sourceIndex: 0, sourceCount: urls.length });
+      _initPromise = null;
+      off();
+      return true; // 不能 resolve(cv)：Emscripten thenable 会同化死循环挂死页面
+    }
+    function finishErr(err) {
+      broadcastProgress({ stage: 'error', progress: 0,
+                          message: err && err.message ? err.message : '扫描引擎加载失败',
+                          sourceIndex: 0, sourceCount: urls.length });
+      _initPromise = null;
+      _lastProgress = null;
+      off();
+      throw err;
+    }
+
+    // 若页面已提前引入全局 cv，直接等待其初始化（同样受总上限约束）
+    if (global.cv) {
+      broadcastProgress({ stage: 'initializing', progress: 85, message: '正在初始化扫描引擎…',
+                          sourceIndex: 0, sourceCount: urls.length });
+      _initPromise = resolveOpenCvRuntime(Math.min(initTimeoutMs, Math.max(1, remaining())))
+        .then(finishOk, finishErr);
+      return _initPromise;
+    }
+
+    // 尝试队列：本地源优先，失败/超时依次切备用源（默认不重试同一源，避免无谓久等）
+    var attemptQueue = [];
+    for (var r = 0; r <= retries; r++) {
+      for (var u = 0; u < urls.length; u++) attemptQueue.push(u);
+    }
+    var stageWidths = [30, 50, 65, 75];
+
+    _initPromise = (function runAttempt(idx, lastErr) {
+      if (isReady()) return Promise.resolve().then(finishOk);
+      if (idx >= attemptQueue.length) {
+        return Promise.reject(lastErr || new Error('扫描引擎加载失败，请检查网络后重试'))
+          .catch(finishErr);
+      }
+      if (remaining() <= 0) {
+        return Promise.reject(totalTimeoutError()).catch(finishErr);
+      }
+      var srcIdx = attemptQueue[idx];
+      var label = sourceLabel(srcIdx);
+      var message;
+      if (idx === 0) {
+        message = '正在下载扫描引擎（本地源）…';
+      } else {
+        var prevLabel = sourceLabel(attemptQueue[idx - 1]);
+        var reason = lastErr && (lastErr.code === 'timeout' || lastErr.code === 'init-timeout')
+          ? '超时' : '没成功';
+        message = prevLabel + reason + '，正在切换' + label + '（' + srcIdx + '/' +
+                  (urls.length - 1) + '）…';
+      }
+      broadcastProgress({ stage: 'downloading',
+                          progress: stageWidths[Math.min(idx, stageWidths.length - 1)],
+                          message: message, sourceIndex: srcIdx, sourceCount: urls.length });
+
+      var dlTimeout = Math.min(srcIdx === 0 ? localTimeoutMs : backupTimeoutMs, remaining());
+      return loadScriptFromUrl(urls[srcIdx], Math.max(1, dlTimeout)).then(function () {
+        if (remaining() <= 0) throw totalTimeoutError();
+        broadcastProgress({ stage: 'initializing', progress: 85,
+                            message: '下载完成，正在初始化扫描引擎…',
+                            sourceIndex: srcIdx, sourceCount: urls.length });
+        return resolveOpenCvRuntime(Math.min(initTimeoutMs, Math.max(1, remaining())));
+      }).then(finishOk).catch(function (err) {
+        if (isReady()) return finishOk();
+        // 清理可能残留的不完整全局状态后尝试下一个源
+        if (global.cv && typeof global.cv.Mat !== 'function') {
+          try { delete global.cv; } catch (e) { global.cv = undefined; }
+        }
+        if (err && err.code === 'total-timeout') return finishErr(err);
+        if (remaining() <= 0) return finishErr(totalTimeoutError());
+        return runAttempt(idx + 1, err);
+      });
+    })(0, null);
+
+    return _initPromise;
+  }
+
+  /* ============================================================================
+   * 3. 自动文档边缘检测与四角定位
+   * ========================================================================== */
+
+  /**
+   * 检测纸张四角
+   * @param {ImageBitmap|HTMLCanvasElement|HTMLImageElement} imageBitmapOrCanvas
+   * @returns {{ corners: Array<{x:number,y:number}>, autoDetected: boolean }}
+   */
+  function detectCorners(imageBitmapOrCanvas) {
+    var cv = ensureCvReady();
+    var small = toSafeCanvas(imageBitmapOrCanvas, CONFIG.DETECT_MAX_EDGE, CONFIG.MAX_CANVAS_PIXELS);
+    var w = small.width;
+    var h = small.height;
+    var totalArea = w * h;
+
+    try {
+      return withMatScope(function (track) {
+        var src = track(cv.imread(small.canvas));
+
+        // 1. 形态学闭运算：5x5 矩形核迭代 3 次，抹除纸面密集文字，保留纸张大轮廓
+        var kernel5 = track(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5)));
+        var closed = track(new cv.Mat());
+        cv.morphologyEx(src, closed, cv.MORPH_CLOSE, kernel5, new cv.Point(-1, -1), 3);
+
+        // 2. 灰度化 + 5x5 高斯模糊抑制纸张纹路噪点
+        var gray = track(new cv.Mat());
+        cv.cvtColor(closed, gray, cv.COLOR_RGBA2GRAY);
+        var blurred = track(new cv.Mat());
+        cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
+
+        // 3. Otsu 动态求高阈值 + 双阈值 Canny 边缘检测
+        var tmpBin = track(new cv.Mat());
+        var otsuVal = cv.threshold(blurred, tmpBin, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
+        var high = Math.min(255, Math.max(80, Number.isFinite(otsuVal) ? otsuVal : 128));
+        var low = Math.max(20, high * 0.45);
+
+        var edges = track(new cv.Mat());
+        cv.Canny(blurred, edges, low, high, 3, true);
+
+        // 4. 3x3 膨胀 1 次连接断裂边缘
+        var kernel3 = track(cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(3, 3)));
+        cv.dilate(edges, edges, kernel3, new cv.Point(-1, -1), 1);
+
+        // 5. 提取最外层轮廓并按面积过滤（12% ~ 98%），取前 5 个候选
+        var contours = track(new cv.MatVector());
+        var hierarchy = track(new cv.Mat());
+        cv.findContours(edges, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+
+        var candidates = [];
+        var minArea = totalArea * 0.12;
+        var maxArea = totalArea * 0.98;
+        var count = contours.size();
+
+        for (var i = 0; i < count; i++) {
+          var cnt = contours.get(i);
+          var area = cv.contourArea(cnt);
+          cnt.delete();
+          if (area >= minArea && area <= maxArea) {
+            candidates.push({ index: i, area: area });
+          }
+        }
+
+        candidates.sort(function (a, b) { return b.area - a.area; });
+        var topCandidates = candidates.slice(0, 5);
+
+        // 6. 对候选轮廓先求凸包，再步进 approxPolyDP (0.02 / 0.03 / 0.04) 逼近四边形
+        var epsSteps = [0.02, 0.03, 0.04];
+        var foundPoints = null;
+
+        for (var c = 0; c < topCandidates.length && !foundPoints; c++) {
+          var candCnt = contours.get(topCandidates[c].index);
+          var hull = new cv.Mat();
+          try {
+            cv.convexHull(candCnt, hull, false, true);
+            var peri = cv.arcLength(hull, true);
+
+            for (var eIdx = 0; eIdx < epsSteps.length; eIdx++) {
+              var approx = new cv.Mat();
+              try {
+                cv.approxPolyDP(hull, approx, epsSteps[eIdx] * peri, true);
+                if (approx.rows === 4 && cv.isContourConvex(approx)) {
+                  var rawPts = [];
+                  for (var p = 0; p < 4; p++) {
+                    rawPts.push({
+                      x: approx.data32S[p * 2],
+                      y: approx.data32S[p * 2 + 1]
+                    });
+                  }
+                  var orderedPx = sortCornersClockwise(rawPts);
+                  if (checkCornerAngles(orderedPx, 0.75)) {
+                    foundPoints = orderedPx;
+                    break;
+                  }
+                }
+              } finally {
+                approx.delete();
+              }
+            }
+          } finally {
+            hull.delete();
+            candCnt.delete();
+          }
+        }
+
+        if (foundPoints) {
+          var normFound = foundPoints.map(function (pt) {
+            return {
+              x: clamp(pt.x / w, 0, 1),
+              y: clamp(pt.y / h, 0, 1)
+            };
+          });
+          return {
+            corners: sortCornersClockwise(normFound),
+            autoDetected: true
+          };
+        }
+
+        // 7. 兜底策略 1：存在显著轮廓但未能精准逼近为 4 边形 -> 取最大轮廓最小外接旋转矩形
+        if (topCandidates.length > 0) {
+          var largestCnt = contours.get(topCandidates[0].index);
+          try {
+            var rect = cv.minAreaRect(largestCnt);
+            var rectPts = getRotatedRectPoints(rect).map(function (pt) {
+              return {
+                x: clamp(pt.x / w, 0, 1),
+                y: clamp(pt.y / h, 0, 1)
+              };
+            });
+            var orderedRect = sortCornersClockwise(rectPts);
+            if (isValidConvexQuad(orderedRect, 0.1)) {
+              return {
+                corners: orderedRect,
+                autoDetected: false
+              };
+            }
+          } finally {
+            largestCnt.delete();
+          }
+        }
+
+        // 8. 兜底策略 2：画面无显著纸张轮廓 -> 返回四周内缩 8% 默认选区
+        return {
+          corners: [
+            { x: 0.08, y: 0.08 },
+            { x: 0.92, y: 0.08 },
+            { x: 0.92, y: 0.92 },
+            { x: 0.08, y: 0.92 }
+          ],
+          autoDetected: false
+        };
+      });
+    } finally {
+      if (small.isTemp) releaseCanvas(small.canvas);
+    }
+  }
+
+  /* ============================================================================
+   * 4. 高清透视变换 + 光照除法去阴影 + 三模式增强管线
+   * ========================================================================== */
+
+  /**
+   * 1/4 尺度极速光照除法去阴影（保留细小笔画，消除手影与光照渐变）
+   * @param {Object} cv
+   * @param {Function} track
+   * @param {cv.Mat} grayMat 单通道 CV_8UC1 输入
+   * @returns {cv.Mat} 单通道 CV_8UC1 去阴影结果（已由 track 托管）
+   */
+  function normalizeIllumination(cv, track, grayMat) {
+    var w = grayMat.cols;
+    var h = grayMat.rows;
+
+    // 1. 缩放至 1/4 尺寸估计低频光照场（速度提升 16 倍以上）
+    var smallW = Math.max(64, Math.round(w * 0.25));
+    var smallH = Math.max(64, Math.round(h * 0.25));
+    var small = track(new cv.Mat());
+    cv.resize(grayMat, small, new cv.Size(smallW, smallH), 0, 0, cv.INTER_AREA);
+
+    // 2. 椭圆核膨胀抹除深色文字（核宽随图像分辨率动态缩放）
+    var dilateSize = Math.max(3, Math.round(smallW / 70) | 1);
+    var kernel = track(cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(dilateSize, dilateSize)));
+    var dilated = track(new cv.Mat());
+    cv.dilate(small, dilated, kernel);
+
+    // 3. 大核高斯模糊得到平滑光照背景图（核宽约为 smallW 的 1/12，保证奇数）
+    var blurSize = Math.max(15, Math.round(smallW / 12) | 1);
+    var bgSmall = track(new cv.Mat());
+    cv.GaussianBlur(dilated, bgSmall, new cv.Size(blurSize, blurSize), 0);
+
+    // 4. 双线性放大回原图尺寸
+    var bg = track(new cv.Mat());
+    cv.resize(bgSmall, bg, new cv.Size(w, h), 0, 0, cv.INTER_LINEAR);
+
+    // 5. 钳制背景图下限为 15，防止极端死黑阴影处除零溢出
+    // 原地遍历 bg.data 钳制，不再额外分配整图大小的 floor Mat（3508px 图省约 8.7 MB WASM 堆）
+    var bgData = bg.data;
+    for (var bi = 0, blen = bgData.length; bi < blen; bi++) {
+      if (bgData[bi] < 15) bgData[bi] = 15;
+    }
+
+    // 6. 除法归一化：out = saturate_cast<uchar>(gray / bg * 255)
+    var outNorm = track(new cv.Mat());
+    cv.divide(grayMat, bg, outNorm, 255.0);
+    return outNorm;
+  }
+
+  /** USM 非锐化掩膜锐化（sigma 随输出图宽度比例缩放） */
+  function applyUsmSharpen(cv, track, srcMat, amount, baseSigmaAt2000) {
+    var sigma = Math.max(0.8, baseSigmaAt2000 * (srcMat.cols / 2000));
+    var ksize = Math.max(3, Math.ceil(sigma * 6) | 1);
+    var blur = track(new cv.Mat());
+    cv.GaussianBlur(srcMat, blur, new cv.Size(ksize, ksize), sigma);
+
+    var sharp = track(new cv.Mat());
+    cv.addWeighted(srcMat, 1 + amount, blur, -amount, 0, sharp);
+    return sharp;
+  }
+
+
+  /**
+   * Sauvola 局部自适应阈值掩膜（背景 255 / 前景 0）
+   * T(x,y) = m * (1 + k * (s / R - 1))，m/s 为窗口内均值/标准差
+   * OpenCV.js 绑定没有 integral(src,sum,sqsum) 重载，故对原图与平方图各做一次
+   * cv.integral(..., CV_64F)；按横条分块计算，积分图内存恒定、不随整页放大。
+   */
+  function sauvolaMask(cv, track, src) {
+    var w = src.cols;
+    var h = src.rows;
+    var win = Math.max(15, Math.round(w / 45) | 1);
+    var half = (win - 1) / 2;
+    var k = 0.2;
+    var R = 128;
+    var mask = track(new cv.Mat(h, w, cv.CV_8UC1));
+    var stripH = 512;
+    var fg = 0;
+
+    for (var y0 = 0; y0 < h; y0 += stripH) {
+      var y1 = Math.min(h, y0 + stripH);
+      var ry0 = Math.max(0, y0 - half);
+      var ry1 = Math.min(h, y1 + half);
+      // 注意：本构建的 cv.Mat(src, Rect) 构造会抛 "Missing field"，须用 src.roi(Rect)
+      // （自测实证：改前 Sauvola 每页都抛错回退 adaptiveThreshold，改后真走通）
+      var roi = src.roi(new cv.Rect(0, ry0, w, ry1 - ry0));
+      var sq = new cv.Mat();
+      var sum = new cv.Mat();
+      var sqSum = new cv.Mat();
+      try {
+        // 平方图用 CV_32F：255^2=65025 在 32 位浮点下完全无损，且被 cv.integral 稳定支持
+        // （CV_16U 输入会触发 integral 深度断言，导致 Sauvola 静默失败回退）
+        cv.multiply(roi, roi, sq, 1, cv.CV_32F);
+        cv.integral(roi, sum, cv.CV_64F);
+        cv.integral(sq, sqSum, cv.CV_64F);
+        var S = sum.data64F;
+        var Q = sqSum.data64F;
+        var stride = w + 1;
+        var srcData = src.data;
+        var maskData = mask.data;
+        for (var y = y0; y < y1; y++) {
+          var wy0 = Math.max(0, y - half) - ry0;
+          var wy1 = Math.min(h - 1, y + half) - ry0;
+          var top = wy0 * stride;
+          var bot = (wy1 + 1) * stride;
+          var winH = wy1 - wy0 + 1;
+          var rowOff = y * w;
+          for (var x = 0; x < w; x++) {
+            var wx0 = x - half; if (wx0 < 0) wx0 = 0;
+            var wx1 = x + half; if (wx1 > w - 1) wx1 = w - 1;
+            var area = (wx1 - wx0 + 1) * winH;
+            var s = S[bot + wx1 + 1] - S[top + wx1 + 1] - S[bot + wx0] + S[top + wx0];
+            var q = Q[bot + wx1 + 1] - Q[top + wx1 + 1] - Q[bot + wx0] + Q[top + wx0];
+            var mean = s / area;
+            var variance = q / area - mean * mean;
+            if (variance < 0) variance = 0;
+            var t = mean * (1 + k * (Math.sqrt(variance) / R - 1));
+            if (srcData[rowOff + x] <= t) {
+              maskData[rowOff + x] = 0;
+              fg++;
+            } else {
+              maskData[rowOff + x] = 255;
+            }
+          }
+        }
+      } finally {
+        roi.delete();
+        sq.delete();
+        sum.delete();
+        sqSum.delete();
+      }
+    }
+
+    var fgRatio = fg / (w * h);
+    if (!(fgRatio > 0.0005 && fgRatio < 0.6)) {
+      throw new Error('Sauvola 前景比例异常: ' + fgRatio.toFixed(4));
+    }
+    return mask;
+  }
+
+  /** 模式 A：黑白文档（柔边抗锯齿路线 — 去阴影 + 激进 LUT + 自适应背景置白掩膜） */
+  function enhanceBwSoft(cv, track, rgbaMat) {
+    var w = rgbaMat.cols;
+
+    var gray = track(new cv.Mat());
+    cv.cvtColor(rgbaMat, gray, cv.COLOR_RGBA2GRAY);
+
+    // 去阴影
+    var norm = normalizeIllumination(cv, track, gray);
+
+    // 3x3 轻度平滑，抑制纸面颗粒噪点
+    var smooth = track(new cv.Mat());
+    cv.GaussianBlur(norm, smooth, new cv.Size(3, 3), 0.6);
+
+    // 柔边核心 1：激进白场/黑场 LUT（保留文字边缘抗锯齿灰阶）
+    var bwLut = createToneLutMat(cv, track, 115, 215, 1.6);
+    var softBw = track(new cv.Mat());
+    cv.LUT(smooth, bwLut, softBw);
+
+    // 柔边核心 2：Sauvola 局部阈值背景掩膜（win=w/45|1, k=0.2, R=128，积分图实现）
+    // 背景像素在 bgMask 中为 255，笔画像素为 0；取 max 后背景彻底漂白为纯 255，笔画保留柔边。
+    // Sauvola 结果异常（前景比例离谱/算子报错）时回退原自适应阈值路线。
+    var bgMask;
+    try {
+      bgMask = sauvolaMask(cv, track, smooth);
+    } catch (e) {
+      console.warn('[ScanModule] Sauvola 异常，已回退 adaptiveThreshold:', e);
+      var blockSize = Math.max(15, Math.round(w / 60) | 1);
+      bgMask = track(new cv.Mat());
+      cv.adaptiveThreshold(
+        smooth,
+        bgMask,
+        255,
+        cv.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv.THRESH_BINARY,
+        blockSize,
+        14
+      );
+    }
+
+    var finalGray = track(new cv.Mat());
+    cv.max(softBw, bgMask, finalGray);
+
+    var outRgba = track(new cv.Mat());
+    cv.cvtColor(finalGray, outRgba, cv.COLOR_GRAY2RGBA);
+    return outRgba;
+  }
+
+  /** 模式 B：灰度增强（去阴影 + 轻度 CLAHE + 白场漂白 LUT + USM 锐化） */
+  function enhanceGrayscale(cv, track, rgbaMat) {
+    var gray = track(new cv.Mat());
+    cv.cvtColor(rgbaMat, gray, cv.COLOR_RGBA2GRAY);
+
+    // 去阴影
+    var norm = normalizeIllumination(cv, track, gray);
+
+    // 保边双边滤波：抹平纸纹与暗部噪点，不糊文字边缘
+    var smoothL = track(new cv.Mat());
+    cv.bilateralFilter(norm, smoothL, 5, 35, 35);
+
+    // 轻度 CLAHE 拉开浅铅笔字与暗部层次（clipLimit 1.4 防止放大纸底颗粒）
+    var clahe = track(new cv.CLAHE(1.4, new cv.Size(8, 8)));
+    var claheMat = track(new cv.Mat());
+    clahe.apply(smoothL, claheMat);
+
+    // 白场漂白 + 黑场压实 LUT
+    var grayLut = createToneLutMat(cv, track, 35, 225, 1.15);
+    var lutOut = track(new cv.Mat());
+    cv.LUT(claheMat, grayLut, lutOut);
+
+    // USM 锐化（1.4 / -0.4，基准 sigma 1.2）
+    var sharp = applyUsmSharpen(cv, track, lutOut, 0.4, 1.2);
+
+    var outRgba = track(new cv.Mat());
+    cv.cvtColor(sharp, outRgba, cv.COLOR_GRAY2RGBA);
+    return outRgba;
+  }
+
+  /** 模式 C：彩色增强（Lab 空间仅处理 L 通道去阴影/保边滤波/LUT/锐化 + a/b 增饱和 + 白底去黄） */
+  function enhanceColorLab(cv, track, rgbaMat) {
+    var rgb = track(new cv.Mat());
+    cv.cvtColor(rgbaMat, rgb, cv.COLOR_RGBA2RGB);
+
+    var lab = track(new cv.Mat());
+    cv.cvtColor(rgb, lab, cv.COLOR_RGB2Lab);
+
+    var channels = track(new cv.MatVector());
+    cv.split(lab, channels);
+    var L = track(channels.get(0));
+    var a = track(channels.get(1));
+    var b = track(channels.get(2));
+
+    // 1. 仅对亮度通道 L 做光照除法去阴影
+    var normL = normalizeIllumination(cv, track, L);
+
+    // 2. 保边双边滤波去除纸张纤维颗粒同时保持文字笔画锐利
+    var smoothL = track(new cv.Mat());
+    cv.bilateralFilter(normL, smoothL, 5, 35, 35);
+
+    // 3. L 通道白场漂白 LUT + USM 锐化
+    var lLut = createToneLutMat(cv, track, 25, 228, 1.1);
+    var cleanL = track(new cv.Mat());
+    cv.LUT(smoothL, lLut, cleanL);
+    var sharpL = applyUsmSharpen(cv, track, cleanL, 0.35, 1.0);
+
+    // 4. a / b 色度通道增饱和（系数 1.20，适配 iPhone HDR 照片防止红章溢色）
+    var chromaLut = createChromaGainLutMat(cv, track, 1.20);
+    var aOut = track(new cv.Mat());
+    var bOut = track(new cv.Mat());
+    cv.LUT(a, chromaLut, aOut);
+    cv.LUT(b, chromaLut, bOut);
+
+    // 5. 白底去黄去杂色：L > 244 的纸底像素将 a/b 归中为 128（纯中性白）
+    var whiteMask = track(new cv.Mat());
+    cv.threshold(sharpL, whiteMask, 244, 255, cv.THRESH_BINARY);
+    var aData = aOut.data;
+    var bData = bOut.data;
+    var maskData = whiteMask.data;
+    for (var i = 0, len = maskData.length; i < len; i++) {
+      if (maskData[i] !== 0) {
+        aData[i] = 128;
+        bData[i] = 128;
+      }
+    }
+
+    // 6. 合并 Lab 并转回 RGBA
+    var mergedVec = track(new cv.MatVector());
+    mergedVec.push_back(sharpL);
+    mergedVec.push_back(aOut);
+    mergedVec.push_back(bOut);
+
+    var labOut = track(new cv.Mat());
+    cv.merge(mergedVec, labOut);
+
+    var rgbOut = track(new cv.Mat());
+    cv.cvtColor(labOut, rgbOut, cv.COLOR_Lab2RGB);
+
+    var rgbaOut = track(new cv.Mat());
+    cv.cvtColor(rgbOut, rgbaOut, cv.COLOR_RGB2RGBA);
+    return rgbaOut;
+  }
+
+  /**
+   * 透视矫正拉直 + 扫描增强，返回高清 Canvas
+   * @param {HTMLCanvasElement|ImageBitmap|HTMLImageElement} sourceCanvasOrBitmap
+   * @param {Array<{x:number,y:number}>} corners 归一化四角坐标 [TL, TR, BR, BL]
+   * @param {'bw'|'gray'|'color'|'original'} mode 处理模式（original 仅透视裁剪不增强）
+   * @returns {HTMLCanvasElement} 处理完成的高清 Canvas
+   */
+  function processPage(sourceCanvasOrBitmap, corners, mode) {
+    var cv = ensureCvReady();
+    var targetMode = mode || 'color';
+
+    // 安全解码源图：1200万像素原图几乎零损直通，24MP/48MP 自动压在 iOS 16.7M 上限内
+    var safeSrc = toSafeCanvas(
+      sourceCanvasOrBitmap,
+      CONFIG.SOURCE_MAX_EDGE,
+      CONFIG.MAX_CANVAS_PIXELS
+    );
+
+    try {
+      var srcW = safeSrc.width;
+      var srcH = safeSrc.height;
+      var ordered = sortCornersClockwise(corners);
+
+      // 映射到源图像素坐标
+      var tl = { x: clamp(ordered[0].x, 0, 1) * srcW, y: clamp(ordered[0].y, 0, 1) * srcH };
+      var tr = { x: clamp(ordered[1].x, 0, 1) * srcW, y: clamp(ordered[1].y, 0, 1) * srcH };
+      var br = { x: clamp(ordered[2].x, 0, 1) * srcW, y: clamp(ordered[2].y, 0, 1) * srcH };
+      var bl = { x: clamp(ordered[3].x, 0, 1) * srcW, y: clamp(ordered[3].y, 0, 1) * srcH };
+
+      // 按对边最大长度估算拉直后尺寸
+      var widthTop = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+      var widthBottom = Math.hypot(br.x - bl.x, br.y - bl.y);
+      var heightLeft = Math.hypot(bl.x - tl.x, bl.y - tl.y);
+      var heightRight = Math.hypot(br.x - tr.x, br.y - tr.y);
+
+      var dstW = Math.max(64, Math.round(Math.max(widthTop, widthBottom)));
+      var dstH = Math.max(64, Math.round(Math.max(heightLeft, heightRight)));
+
+      // 兼顾高清保留（长边可达 3508px）与 iOS 单 Canvas 16.7M 像素红线
+      var scaleEdge = CONFIG.EXPORT_MAX_EDGE / Math.max(dstW, dstH);
+      var scaleArea = Math.sqrt(CONFIG.MAX_CANVAS_PIXELS / (dstW * dstH));
+      var outScale = Math.min(1, scaleEdge, scaleArea);
+      dstW = Math.max(64, Math.round(dstW * outScale));
+      dstH = Math.max(64, Math.round(dstH * outScale));
+
+      var outCanvas = document.createElement('canvas');
+      outCanvas.width = dstW;
+      outCanvas.height = dstH;
+
+      withMatScope(function (track) {
+        var srcMat = track(cv.imread(safeSrc.canvas));
+
+        // 1. 单应矩阵透视变换（INTER_CUBIC 保证高清文字锐度，BORDER_REPLICATE 避免边缘黑三角）
+        var srcTri = track(cv.matFromArray(4, 1, cv.CV_32FC2, [
+          tl.x, tl.y,
+          tr.x, tr.y,
+          br.x, br.y,
+          bl.x, bl.y
+        ]));
+        var dstTri = track(cv.matFromArray(4, 1, cv.CV_32FC2, [
+          0, 0,
+          dstW - 1, 0,
+          dstW - 1, dstH - 1,
+          0, dstH - 1
+        ]));
+        var M = track(cv.getPerspectiveTransform(srcTri, dstTri));
+        var warped = track(new cv.Mat());
+        cv.warpPerspective(
+          srcMat,
+          warped,
+          M,
+          new cv.Size(dstW, dstH),
+          cv.INTER_CUBIC,
+          cv.BORDER_REPLICATE
+        );
+
+        // 2. 执行对应扫描增强模式
+        var finalMat = warped;
+        if (targetMode === 'bw') {
+          finalMat = enhanceBwSoft(cv, track, warped);
+        } else if (targetMode === 'gray') {
+          finalMat = enhanceGrayscale(cv, track, warped);
+        } else if (targetMode === 'color') {
+          finalMat = enhanceColorLab(cv, track, warped);
+        }
+
+        cv.imshow(outCanvas, finalMat);
+      });
+
+      return outCanvas;
+    } finally {
+      if (safeSrc.isTemp) releaseCanvas(safeSrc.canvas);
+    }
+  }
+
+  /* ============================================================================
+   * 5. 手动拖拽四角编辑器（SVG 镂空遮罩 + 8 手柄 + 动态避让放大镜 + 凸性校验）
+   * ========================================================================== */
+
+  function injectEditorStyles() {
+    if (_styleInjected) return;
+    _styleInjected = true;
+    var css = [
+      '.sm-qe-root{position:relative;width:100%;height:100%;min-height:420px;background:#0d0d0f;color:#fff;display:flex;flex-direction:column;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}',
+      '.sm-qe-topbar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:rgba(20,20,24,0.92);border-bottom:1px solid rgba(255,255,255,0.08);z-index:3;}',
+      '.sm-qe-hint{font-size:13px;color:#d1d1d6;line-height:1.3;}',
+      '.sm-qe-hint.sm-qe-err{color:#ff453a;font-weight:600;}',
+      '.sm-qe-stage{position:relative;flex:1 1 auto;width:100%;overflow:hidden;touch-action:none;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;}',
+      '.sm-qe-canvas-wrap{position:relative;touch-action:none;box-shadow:0 8px 32px rgba(0,0,0,0.55);}',
+      '.sm-qe-preview{display:block;width:100%;height:100%;pointer-events:none;}',
+      '.sm-qe-svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;}',
+      '.sm-qe-loupe{position:absolute;top:14px;left:14px;width:112px;height:112px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 6px 24px rgba(0,0,0,0.65);pointer-events:none;opacity:0;transform:scale(0.9);transition:opacity 0.12s ease,transform 0.12s ease,left 0.15s ease,right 0.15s ease;z-index:5;background:#000;}',
+      '.sm-qe-loupe.sm-qe-show{opacity:1;transform:scale(1);}',
+      '.sm-qe-loupe.sm-qe-right{left:auto;right:14px;}',
+      '.sm-qe-toolbar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:rgba(20,20,24,0.96);border-top:1px solid rgba(255,255,255,0.08);z-index:3;}',
+      '.sm-qe-btn{appearance:none;border:none;border-radius:10px;padding:10px 14px;font-size:14px;font-weight:500;cursor:pointer;background:rgba(255,255,255,0.12);color:#fff;-webkit-tap-highlight-color:transparent;}',
+      '.sm-qe-btn:active{opacity:0.75;}',
+      '.sm-qe-btn-primary{background:#0a84ff;color:#fff;font-weight:600;padding:10px 20px;}',
+      '.sm-qe-btn-primary:disabled{background:#3a3a3c;color:#8e8e93;cursor:not-allowed;}',
+      '.sm-qe-btn-group{display:flex;gap:8px;}'
+    ].join('\n');
+
+    var style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+  }
+
+  /**
+   * 打开手动拖拽四角交互界面
+   * @param {HTMLElement} container 挂载容器
+   * @param {HTMLCanvasElement|ImageBitmap|HTMLImageElement} previewCanvas 预览图
+   * @param {Array<{x:number,y:number}>} corners 初始归一化四角坐标
+   * @param {Function} onConfirm 确认回调 (corners) => void
+   * @param {Function} onCancel 取消回调 () => void
+   * @returns {{ destroy: Function, setCorners: Function }}
+   */
+  function openQuadEditor(container, previewCanvas, corners, onConfirm, onCancel, initialHint) {
+    if (!container) throw new Error('openQuadEditor 需要有效的挂载容器 container');
+    injectEditorStyles();
+
+    // 准备编辑器内部预览底图（长边上限 2048px，保证放大镜锐利且拖角过程零重绘）
+    var safePreview = toSafeCanvas(previewCanvas, CONFIG.EDITOR_MAX_EDGE, CONFIG.MAX_CANVAS_PIXELS);
+    var imgW = safePreview.width;
+    var imgH = safePreview.height;
+
+    var state = {
+      corners: sortCornersClockwise(corners),
+      valid: true,
+      dragType: null,       // 'corner' | 'edge' | null
+      dragIndex: -1,
+      pointerId: null,
+      grabOffset: { x: 0, y: 0 },
+      edgeStartCorners: null,
+      edgeStartPointer: null,
+      dispW: 1,
+      dispH: 1,
+      rafId: 0,
+      destroyed: false
+    };
+    state.valid = isValidConvexQuad(state.corners, CONFIG.MIN_QUAD_RATIO);
+
+    // 构建 DOM 结构
+    container.innerHTML = '';
+    var root = document.createElement('div');
+    root.className = 'sm-qe-root';
+
+    var topbar = document.createElement('div');
+    topbar.className = 'sm-qe-topbar';
+    var hintEl = document.createElement('div');
+    hintEl.className = 'sm-qe-hint';
+    hintEl.textContent = initialHint || '拖动四角或边中点对齐纸张边缘';
+    topbar.appendChild(hintEl);
+
+    var stage = document.createElement('div');
+    stage.className = 'sm-qe-stage';
+
+    var wrap = document.createElement('div');
+    wrap.className = 'sm-qe-canvas-wrap';
+
+    var bgCanvas = document.createElement('canvas');
+    bgCanvas.className = 'sm-qe-preview';
+    bgCanvas.width = imgW;
+    bgCanvas.height = imgH;
+    var bgCtx = getSrgb2dContext(bgCanvas, false);
+    bgCtx.drawImage(safePreview.canvas, 0, 0, imgW, imgH);
+    wrap.appendChild(bgCanvas);
+
+    // 顶层 SVG 镂空遮罩 + 边线 + 8 个控制手柄
+    var SVG_NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('class', 'sm-qe-svg');
+
+    var maskPath = document.createElementNS(SVG_NS, 'path');
+    maskPath.setAttribute('fill', 'rgba(0, 0, 0, 0.48)');
+    maskPath.setAttribute('fill-rule', 'evenodd');
+    svg.appendChild(maskPath);
+
+    var polyLine = document.createElementNS(SVG_NS, 'polygon');
+    polyLine.setAttribute('fill', 'none');
+    polyLine.setAttribute('stroke', '#0a84ff');
+    polyLine.setAttribute('stroke-width', '2.5');
+    polyLine.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(polyLine);
+
+    // 4 个边中点条形手柄
+    var edgeEls = [];
+    for (var e = 0; e < 4; e++) {
+      var rect = document.createElementNS(SVG_NS, 'rect');
+      rect.setAttribute('width', '28');
+      rect.setAttribute('height', '9');
+      rect.setAttribute('rx', '4.5');
+      rect.setAttribute('fill', '#ffffff');
+      rect.setAttribute('stroke', '#0a84ff');
+      rect.setAttribute('stroke-width', '2');
+      svg.appendChild(rect);
+      edgeEls.push(rect);
+    }
+
+    // 4 个角点圆形手柄
+    var cornerEls = [];
+    for (var c = 0; c < 4; c++) {
+      var circle = document.createElementNS(SVG_NS, 'circle');
+      circle.setAttribute('r', '10');
+      circle.setAttribute('fill', 'rgba(10, 132, 255, 0.85)');
+      circle.setAttribute('stroke', '#ffffff');
+      circle.setAttribute('stroke-width', '2.5');
+      svg.appendChild(circle);
+      cornerEls.push(circle);
+    }
+
+    wrap.appendChild(svg);
+    stage.appendChild(wrap);
+
+    // 动态避让放大镜 Canvas（适配 3x Retina DPR）
+    var loupeCanvas = document.createElement('canvas');
+    loupeCanvas.className = 'sm-qe-loupe';
+    var dpr = Math.min(3, global.devicePixelRatio || 2);
+    loupeCanvas.width = Math.round(CONFIG.LOUPE_SIZE * dpr);
+    loupeCanvas.height = Math.round(CONFIG.LOUPE_SIZE * dpr);
+    var loupeCtx = getSrgb2dContext(loupeCanvas, false);
+    stage.appendChild(loupeCanvas);
+
+    // 底部操作栏（简体中文）
+    var toolbar = document.createElement('div');
+    toolbar.className = 'sm-qe-toolbar';
+
+    var btnCancel = document.createElement('button');
+    btnCancel.type = 'button';
+    btnCancel.className = 'sm-qe-btn';
+    btnCancel.textContent = '取消';
+
+    var midGroup = document.createElement('div');
+    midGroup.className = 'sm-qe-btn-group';
+
+    var btnFull = document.createElement('button');
+    btnFull.type = 'button';
+    btnFull.className = 'sm-qe-btn';
+    btnFull.textContent = '全图';
+
+    var btnAuto = document.createElement('button');
+    btnAuto.type = 'button';
+    btnAuto.className = 'sm-qe-btn';
+    btnAuto.textContent = '自动框选';
+
+    midGroup.appendChild(btnFull);
+    midGroup.appendChild(btnAuto);
+
+    var btnConfirm = document.createElement('button');
+    btnConfirm.type = 'button';
+    btnConfirm.className = 'sm-qe-btn sm-qe-btn-primary';
+    btnConfirm.textContent = '确认裁剪';
+
+    toolbar.appendChild(btnCancel);
+    toolbar.appendChild(midGroup);
+    toolbar.appendChild(btnConfirm);
+
+    root.appendChild(topbar);
+    root.appendChild(stage);
+    root.appendChild(toolbar);
+    container.appendChild(root);
+
+    /** 根据容器可用区域计算底图等比居中显示尺寸 */
+    function layoutStage() {
+      if (state.destroyed) return;
+      var pad = 48; // 左右/上下各留 24px 边缘拖拽缓冲，避开 Safari 侧滑返回手势
+      var availW = Math.max(100, stage.clientWidth - pad);
+      var availH = Math.max(100, stage.clientHeight - pad);
+      var ratio = Math.min(availW / imgW, availH / imgH);
+
+      state.dispW = Math.max(1, Math.round(imgW * ratio));
+      state.dispH = Math.max(1, Math.round(imgH * ratio));
+
+      wrap.style.width = state.dispW + 'px';
+      wrap.style.height = state.dispH + 'px';
+      svg.setAttribute('viewBox', '0 0 ' + state.dispW + ' ' + state.dispH);
+
+      renderOverlay();
+    }
+
+    /** 绘制 SVG 镂空遮罩、边线与 8 个手柄 */
+    function renderOverlay() {
+      var W = state.dispW;
+      var H = state.dispH;
+      var pts = state.corners.map(function (p) {
+        return { x: p.x * W, y: p.y * H };
+      });
+
+      var strokeColor = state.valid ? '#0a84ff' : '#ff453a';
+      polyLine.setAttribute('stroke', strokeColor);
+
+      // 镂空遮罩：外矩形顺时针 + 内四边形逆时针（evenodd 自动镂空）
+      var d = [
+        'M0,0 H', W, ' V', H, ' H0 Z ',
+        'M', pts[0].x.toFixed(1), ',', pts[0].y.toFixed(1),
+        ' L', pts[1].x.toFixed(1), ',', pts[1].y.toFixed(1),
+        ' L', pts[2].x.toFixed(1), ',', pts[2].y.toFixed(1),
+        ' L', pts[3].x.toFixed(1), ',', pts[3].y.toFixed(1), ' Z'
+      ].join('');
+      maskPath.setAttribute('d', d);
+
+      polyLine.setAttribute(
+        'points',
+        pts.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ')
+      );
+
+      // 更新 4 个角点手柄
+      for (var i = 0; i < 4; i++) {
+        cornerEls[i].setAttribute('cx', pts[i].x.toFixed(1));
+        cornerEls[i].setAttribute('cy', pts[i].y.toFixed(1));
+        cornerEls[i].setAttribute(
+          'fill',
+          state.valid
+            ? (state.dragType === 'corner' && state.dragIndex === i ? '#30d158' : 'rgba(10,132,255,0.88)')
+            : '#ff453a'
+        );
+      }
+
+      // 更新 4 个边中点手柄（自动随对应边角度旋转）
+      for (var j = 0; j < 4; j++) {
+        var a = pts[j];
+        var b = pts[(j + 1) % 4];
+        var mx = (a.x + b.x) * 0.5;
+        var my = (a.y + b.y) * 0.5;
+        var deg = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+        edgeEls[j].setAttribute('x', (mx - 14).toFixed(1));
+        edgeEls[j].setAttribute('y', (my - 4.5).toFixed(1));
+        edgeEls[j].setAttribute('stroke', strokeColor);
+        edgeEls[j].setAttribute('transform', 'rotate(' + deg.toFixed(1) + ' ' + mx.toFixed(1) + ' ' + my.toFixed(1) + ')');
+      }
+
+      btnConfirm.disabled = !state.valid;
+      if (!state.valid) {
+        hintEl.textContent = '选区无效：请调整为外凸四边形且不要交叉';
+        hintEl.className = 'sm-qe-hint sm-qe-err';
+      } else {
+        hintEl.textContent = initialHint || '拖动四角或边中点对齐纸张边缘';
+        hintEl.className = 'sm-qe-hint';
+      }
+    }
+
+    /** 绘制防遮挡放大镜 Loupe（含十字准星与局部边线延长辅助线） */
+    function renderLoupe(focusNormPt) {
+      if (!focusNormPt) {
+        loupeCanvas.classList.remove('sm-qe-show');
+        return;
+      }
+
+      loupeCanvas.classList.add('sm-qe-show');
+      // 拖到左上区域时自动平移到右上角避让手指
+      if (focusNormPt.x < 0.45 && focusNormPt.y < 0.45) {
+        loupeCanvas.classList.add('sm-qe-right');
+      } else {
+        loupeCanvas.classList.remove('sm-qe-right');
+      }
+
+      var size = CONFIG.LOUPE_SIZE;
+      var half = size * 0.5;
+      var ctx = loupeCtx;
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+
+      // 圆形裁切区
+      ctx.beginPath();
+      ctx.arc(half, half, half, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = '#111';
+      ctx.fillRect(0, 0, size, size);
+
+      // 计算从预览底图采样的源矩形
+      var fx = focusNormPt.x * imgW;
+      var fy = focusNormPt.y * imgH;
+      var viewScale = imgW / state.dispW; // 原图像素 / 显示 CSS 像素
+      var srcRadius = (half / CONFIG.LOUPE_ZOOM) * viewScale;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(
+        bgCanvas,
+        fx - srcRadius,
+        fy - srcRadius,
+        srcRadius * 2,
+        srcRadius * 2,
+        0,
+        0,
+        size,
+        size
+      );
+
+      // 映射并绘制当前四边形边线到放大镜坐标中，便于精准对齐纸边
+      var pxPerSrc = half / srcRadius;
+      ctx.beginPath();
+      for (var i = 0; i < 4; i++) {
+        var lx = half + (state.corners[i].x * imgW - fx) * pxPerSrc;
+        var ly = half + (state.corners[i].y * imgH - fy) * pxPerSrc;
+        if (i === 0) ctx.moveTo(lx, ly);
+        else ctx.lineTo(lx, ly);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = state.valid ? 'rgba(10, 132, 255, 0.92)' : 'rgba(255, 69, 58, 0.92)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // 中心精准十字准星
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(half - 12, half);
+      ctx.lineTo(half + 12, half);
+      ctx.moveTo(half, half - 12);
+      ctx.lineTo(half, half + 12);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(half, half, 3, 0, Math.PI * 2);
+      ctx.fillStyle = '#30d158';
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function clientToStageLocal(clientX, clientY) {
+      var rect = wrap.getBoundingClientRect();
+      return {
+        px: clientX - rect.left,
+        py: clientY - rect.top,
+        nx: clamp((clientX - rect.left) / state.dispW, 0, 1),
+        ny: clamp((clientY - rect.top) / state.dispH, 0, 1)
+      };
+    }
+
+    /** 命中测试：优先检测距离最近的角点（42px），其次检测边中点（36px） */
+    function hitTest(px, py) {
+      var bestCorner = -1;
+      var bestCornerDist = CONFIG.HANDLE_HIT_RADIUS;
+
+      for (var i = 0; i < 4; i++) {
+        var cx = state.corners[i].x * state.dispW;
+        var cy = state.corners[i].y * state.dispH;
+        var d = Math.hypot(px - cx, py - cy);
+        if (d < bestCornerDist) {
+          bestCornerDist = d;
+          bestCorner = i;
+        }
+      }
+      if (bestCorner !== -1) {
+        return { type: 'corner', index: bestCorner };
+      }
+
+      var bestEdge = -1;
+      var bestEdgeDist = CONFIG.EDGE_HIT_RADIUS;
+      for (var j = 0; j < 4; j++) {
+        var a = state.corners[j];
+        var b = state.corners[(j + 1) % 4];
+        var mx = (a.x + b.x) * 0.5 * state.dispW;
+        var my = (a.y + b.y) * 0.5 * state.dispH;
+        var ed = Math.hypot(px - mx, py - my);
+        if (ed < bestEdgeDist) {
+          bestEdgeDist = ed;
+          bestEdge = j;
+        }
+      }
+      if (bestEdge !== -1) {
+        return { type: 'edge', index: bestEdge };
+      }
+
+      return null;
+    }
+
+    function getActiveFocusPoint() {
+      if (state.dragType === 'corner' && state.dragIndex >= 0) {
+        return state.corners[state.dragIndex];
+      }
+      if (state.dragType === 'edge' && state.dragIndex >= 0) {
+        var a = state.corners[state.dragIndex];
+        var b = state.corners[(state.dragIndex + 1) % 4];
+        return { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
+      }
+      return null;
+    }
+
+    function scheduleRender(withLoupe) {
+      if (state.rafId) return;
+      state.rafId = requestAnimationFrame(function () {
+        state.rafId = 0;
+        if (state.destroyed) return;
+        renderOverlay();
+        if (withLoupe) {
+          renderLoupe(getActiveFocusPoint());
+        }
+      });
+    }
+
+    function onPointerDown(e) {
+      if (state.pointerId !== null) return;
+      var loc = clientToStageLocal(e.clientX, e.clientY);
+      var hit = hitTest(loc.px, loc.py);
+      if (!hit) return;
+
+      e.preventDefault();
+      state.pointerId = e.pointerId;
+      state.dragType = hit.type;
+      state.dragIndex = hit.index;
+
+      if (typeof stage.setPointerCapture === 'function') {
+        try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+      }
+
+      if (hit.type === 'corner') {
+        var cur = state.corners[hit.index];
+        state.grabOffset.x = cur.x - loc.nx;
+        state.grabOffset.y = cur.y - loc.ny;
+      } else {
+        state.edgeStartCorners = state.corners.map(function (p) { return { x: p.x, y: p.y }; });
+        state.edgeStartPointer = { px: loc.px, py: loc.py };
+      }
+
+      renderOverlay();
+      renderLoupe(getActiveFocusPoint());
+    }
+
+    function onPointerMove(e) {
+      if (state.pointerId !== e.pointerId || !state.dragType) return;
+      e.preventDefault();
+
+      var loc = clientToStageLocal(e.clientX, e.clientY);
+      var candidate = state.corners.map(function (p) { return { x: p.x, y: p.y }; });
+
+      if (state.dragType === 'corner') {
+        candidate[state.dragIndex] = {
+          x: clamp(loc.nx + state.grabOffset.x, 0, 1),
+          y: clamp(loc.ny + state.grabOffset.y, 0, 1)
+        };
+      } else if (state.dragType === 'edge') {
+        var idxA = state.dragIndex;
+        var idxB = (state.dragIndex + 1) % 4;
+        var baseA = state.edgeStartCorners[idxA];
+        var baseB = state.edgeStartCorners[idxB];
+
+        // 计算该边在屏幕像素空间中的单位法向量，沿法向量平移整条边
+        var ex = (baseB.x - baseA.x) * state.dispW;
+        var ey = (baseB.y - baseA.y) * state.dispH;
+        var eLen = Math.hypot(ex, ey);
+        if (eLen < 1) return;
+
+        var nx = -ey / eLen;
+        var ny = ex / eLen;
+        var dpx = loc.px - state.edgeStartPointer.px;
+        var dpy = loc.py - state.edgeStartPointer.py;
+        var proj = dpx * nx + dpy * ny;
+
+        var shiftNx = (proj * nx) / state.dispW;
+        var shiftNy = (proj * ny) / state.dispH;
+
+        // 平行移动约束：按两个端点各自的最小可用余量等比缩放 shift，
+        // 任一端先碰到画面边界（0 或 1）时整条边一起停下，绝不各自 clamp 导致边歪斜
+        var t = 1;
+        [baseA, baseB].forEach(function (p) {
+          if (shiftNx > 0) t = Math.min(t, (1 - p.x) / shiftNx);
+          else if (shiftNx < 0) t = Math.min(t, (0 - p.x) / shiftNx);
+          if (shiftNy > 0) t = Math.min(t, (1 - p.y) / shiftNy);
+          else if (shiftNy < 0) t = Math.min(t, (0 - p.y) / shiftNy);
+        });
+        t = clamp(t, 0, 1);
+        shiftNx *= t;
+        shiftNy *= t;
+
+        candidate[idxA] = {
+          x: clamp(baseA.x + shiftNx, 0, 1),
+          y: clamp(baseA.y + shiftNy, 0, 1)
+        };
+        candidate[idxB] = {
+          x: clamp(baseB.x + shiftNx, 0, 1),
+          y: clamp(baseB.y + shiftNy, 0, 1)
+        };
+      }
+
+      // 实时凸多边形校验：合法则更新坐标，非法则拒绝该帧并提示
+      if (isValidConvexQuad(candidate, CONFIG.MIN_QUAD_RATIO)) {
+        state.corners = candidate;
+        state.valid = true;
+        scheduleRender(true);
+      } else {
+        hintEl.textContent = '已到达边界：请保持四边形外凸不交叉';
+        hintEl.className = 'sm-qe-hint sm-qe-err';
+      }
+    }
+
+    function onPointerUpOrCancel(e) {
+      if (state.pointerId !== e.pointerId) return;
+      if (typeof stage.releasePointerCapture === 'function') {
+        try { stage.releasePointerCapture(e.pointerId); } catch (err) {}
+      }
+      state.pointerId = null;
+      state.dragType = null;
+      state.dragIndex = -1;
+      state.edgeStartCorners = null;
+      state.edgeStartPointer = null;
+      state.valid = isValidConvexQuad(state.corners, CONFIG.MIN_QUAD_RATIO);
+
+      renderLoupe(null);
+      renderOverlay();
+    }
+
+    stage.addEventListener('pointerdown', onPointerDown, { passive: false });
+    stage.addEventListener('pointermove', onPointerMove, { passive: false });
+    stage.addEventListener('pointerup', onPointerUpOrCancel);
+    stage.addEventListener('pointercancel', onPointerUpOrCancel);
+
+    var resizeObserver = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(layoutStage);
+      resizeObserver.observe(stage);
+    }
+    global.addEventListener('resize', layoutStage);
+
+    function destroy() {
+      if (state.destroyed) return;
+      state.destroyed = true;
+      if (state.rafId) cancelAnimationFrame(state.rafId);
+
+      stage.removeEventListener('pointerdown', onPointerDown);
+      stage.removeEventListener('pointermove', onPointerMove);
+      stage.removeEventListener('pointerup', onPointerUpOrCancel);
+      stage.removeEventListener('pointercancel', onPointerUpOrCancel);
+      global.removeEventListener('resize', layoutStage);
+      if (resizeObserver) resizeObserver.disconnect();
+
+      releaseCanvas(bgCanvas);
+      releaseCanvas(loupeCanvas);
+      if (safePreview.isTemp) releaseCanvas(safePreview.canvas);
+      container.innerHTML = '';
+    }
+
+    btnFull.addEventListener('click', function () {
+      state.corners = [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 1, y: 1 },
+        { x: 0, y: 1 }
+      ];
+      state.valid = true;
+      renderOverlay();
+    });
+
+    btnAuto.addEventListener('click', function () {
+      try {
+        var detected = detectCorners(bgCanvas);
+        state.corners = sortCornersClockwise(detected.corners);
+        state.valid = isValidConvexQuad(state.corners, CONFIG.MIN_QUAD_RATIO);
+        renderOverlay();
+        if (!detected.autoDetected) {
+          hintEl.textContent = '未明显识别到纸张四边，请手动微调';
+          hintEl.className = 'sm-qe-hint';
+        }
+      } catch (err) {
+        hintEl.textContent = '自动框选失败：' + err.message;
+        hintEl.className = 'sm-qe-hint sm-qe-err';
+      }
+    });
+
+    btnCancel.addEventListener('click', function () {
+      destroy();
+      if (typeof onCancel === 'function') onCancel();
+    });
+
+    btnConfirm.addEventListener('click', function () {
+      if (!state.valid) return;
+      var result = sortCornersClockwise(state.corners);
+      destroy();
+      if (typeof onConfirm === 'function') onConfirm(result);
+    });
+
+    // 首次布局渲染
+    layoutStage();
+
+    return {
+      destroy: destroy,
+      setCorners: function (nextCorners) {
+        if (state.destroyed) return;
+        state.corners = sortCornersClockwise(nextCorners);
+        state.valid = isValidConvexQuad(state.corners, CONFIG.MIN_QUAD_RATIO);
+        renderOverlay();
+      }
+    };
+  }
+
+  /* ============================================================================
+   * 6. 暴露全局对象 ScanModule
+   * ========================================================================== */
+  global.ScanModule = {
+    init: init,
+    isReady: isReady,
+    detectCorners: detectCorners,
+    openQuadEditor: openQuadEditor,
+    processPage: processPage,
+    // 附带暴露实用辅助函数，方便宿主代码释放 Canvas
+    releaseCanvas: releaseCanvas
+  };
+})(window);
+</script>
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var state = {
+  items: [],            // {id, file, name, url, w, h, size, rotation}
+  mode: "merge-pdf",
+  pageSize: "a4",
+  orientation: "auto",
+  margin: "small",
+  fit: "contain",
+  quality: 85,
+  busy: false,
+  batchMode: "color",   // 全部扫描的增强模式
+  bwLosslessPng: false, // 黑白默认 JPEG 95%（体积小）；打开开关才导出无损 PNG（文件较大）
+  lastScanMode: "color",
+  scanBusy: false,
+  batchCancel: false,
+  lastResult: null      // {blob, filename}
+};
+var seq = 0;
+
+function fmtSize(n){
+  if(n < 1024) return n + " B";
+  if(n < 1024*1024) return (n/1024).toFixed(0) + " KB";
+  return (n/1024/1024).toFixed(2) + " MB";
+}
+function todayName(){
+  var d = new Date();
+  function p(x){ return (x<10?"0":"")+x; }
+  return "照片转PDF_" + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate());
+}
+$("filename").value = todayName();
+
+var msgTimer = null;
+function showMsg(text, kind){
+  var m = $("msg");
+  m.textContent = text;
+  m.className = "msg show " + (kind || "err");
+  if(msgTimer) clearTimeout(msgTimer);
+  if(kind === "ok") msgTimer = setTimeout(function(){ m.className = "msg"; }, 6000);
+  m.scrollIntoView({behavior:"smooth", block:"nearest"});
+}
+function hideMsg(){ $("msg").className = "msg"; }
+function nextFrame(){ return new Promise(function(r){ requestAnimationFrame(function(){ setTimeout(r, 0); }); }); }
+
+/* ---------- 图片解码 ---------- */
+function decodeImage(file){
+  // 返回 {source, w, h, close}；source 可直接 drawImage
+  function viaImg(){
+    return new Promise(function(resolve, reject){
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function(){
+        resolve({ source: img, w: img.naturalWidth, h: img.naturalHeight,
+                  close: function(){ URL.revokeObjectURL(url); } });
+      };
+      img.onerror = function(){ URL.revokeObjectURL(url); reject(new Error("decode")); };
+      img.src = url;
+    });
+  }
+  if(window.createImageBitmap){
+    var opts = { imageOrientation: "from-image" };
+    return createImageBitmap(file, opts).catch(function(){ return createImageBitmap(file); })
+      .then(function(bmp){
+        return { source: bmp, w: bmp.width, h: bmp.height,
+                 close: function(){ if(bmp.close) bmp.close(); } };
+      })
+      .catch(viaImg);
+  }
+  return viaImg();
+}
+
+function isHeic(file){
+  var t = (file.type || "").toLowerCase();
+  var n = (file.name || "").toLowerCase();
+  return t === "image/heic" || t === "image/heif" || /\.hei[cf]$/.test(n);
+}
+
+var heicLibPromise = null;
+function loadHeicLib(){
+  if(window.heic2any) return Promise.resolve();
+  if(heicLibPromise) return heicLibPromise;
+  heicLibPromise = new Promise(function(resolve, reject){
+    var s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js";
+    s.onload = function(){ window.heic2any ? resolve() : reject(new Error("heic lib")); };
+    s.onerror = function(){ reject(new Error("heic lib")); };
+    document.head.appendChild(s);
+  });
+  return heicLibPromise;
+}
+function convertHeic(file){
+  return loadHeicLib().then(function(){
+    return window.heic2any({ blob: file, toType: "image/jpeg", quality: 0.92 });
+  }).then(function(out){
+    var blob = Array.isArray(out) ? out[0] : out;
+    var name = (file.name || "照片").replace(/\.hei[cf]$/i, "") + ".jpg";
+    return new File([blob], name, { type: "image/jpeg" });
+  });
+}
+
+/* ---------- 添加照片 ---------- */
+function addFiles(fileList){
+  var files = Array.prototype.slice.call(fileList || []);
+  if(!files.length) return Promise.resolve();
+  var problems = [];
+  var chain = Promise.resolve();
+  var added = 0;
+  files.forEach(function(file){
+    chain = chain.then(function(){
+      var looksImage = (file.type || "").indexOf("image/") === 0 || isHeic(file) ||
+                       /\.(jpe?g|png|webp|gif|bmp|avif|hei[cf])$/i.test(file.name || "");
+      if(!looksImage){
+        problems.push("「" + file.name + "」不是图片，已跳过。");
+        return;
+      }
+      var prepare;
+      if(isHeic(file)){
+        // iPhone / Safari 能直接打开 HEIC，先试原生解码；不行再用转换库转成 JPG
+        prepare = decodeImage(file).then(function(dec){
+          dec.close();
+          return file;
+        }).catch(function(){
+          return convertHeic(file).catch(function(){
+            problems.push("「" + file.name + "」是 HEIC 格式，这次没能转成。可以先在相册里把它导出/分享为 JPG，再添加进来。");
+            return null;
+          });
+        });
+      } else {
+        prepare = Promise.resolve(file);
+      }
+      return prepare.then(function(f){
+        if(!f) return;
+        return decodeImage(f).then(function(dec){
+          var w = dec.w, h = dec.h;
+          dec.close();
+          if(!w || !h) throw new Error("empty");
+          state.items.push({
+            id: ++seq, file: f, name: f.name || ("照片" + seq),
+            url: URL.createObjectURL(f), w: w, h: h, size: f.size, rotation: 0,
+            origFile: f, origW: w, origH: h,
+            scanned: false, scanMode: "original", corners: null, scanBaseRotation: 0
+          });
+          added++;
+        }).catch(function(){
+          problems.push("「" + file.name + "」打不开，可能是格式不受支持，已跳过。");
+        });
+      });
+    });
+  });
+  return chain.then(function(){
+    renderList();
+    if(problems.length) showMsg(problems.join("\n"), "err");
+    else if(added) hideMsg();
+    /* 添加成功后 200ms 内静默下载并一次性启动扫描引擎，点扫描秒开；
+       页面刚打开、还没选图时不预加载，不浪费流量；启动后静置零耗电、不发烫 */
+    if(added && state.items.length) scheduleEnginePreload();
+  });
+}
+
+function effDims(item){
+  return (item.rotation % 180 !== 0) ? { w: item.h, h: item.w } : { w: item.w, h: item.h };
+}
+
+function renderList(){
+  var grid = $("grid"), wrap = $("listWrap");
+  var n = state.items.length;
+  wrap.classList.toggle("hidden", n === 0);
+  $("dropzone").classList.toggle("compact", n > 0);
+  $("dzTitle").textContent = n > 0 ? "继续添加照片" : "选照片、拍照，或把照片拖到这里";
+  $("dzSub").classList.toggle("hidden", n > 0);
+  $("pickBtn").textContent = n > 0 ? "继续从相册选" : "从相册选择";
+  $("cameraBtnText").textContent = n > 0 ? "继续拍照" : "拍照";
+
+  var total = state.items.reduce(function(s, it){ return s + it.size; }, 0);
+  var scannedN = state.items.filter(function(it){ return it.scanned; }).length;
+  $("sumText").innerHTML = "共 <b>" + n + "</b> 张 · 合计 " + fmtSize(total) +
+    (scannedN ? " · 其中扫描件 <b>" + scannedN + "</b> 页" : "");
+  $("batchScanBtn").disabled = n === 0 || state.busy || state.scanBusy;
+  $("dockCount").innerHTML = n ? ("共 <b>" + n + "</b> 张照片") : "还没有照片";
+  $("generateBtn").disabled = n === 0 || state.busy;
+
+  grid.innerHTML = "";
+  state.items.forEach(function(item, i){
+    var d = effDims(item);
+    var card = document.createElement("div");
+    card.className = "thumb";
+    card.setAttribute("data-id", item.id);
+    var scale = (item.rotation % 180 !== 0) ? " scale(0.78)" : "";
+    var modeName = { bw: "黑白", gray: "灰度", color: "彩色增强", original: "原图拉直" }[item.scanMode] || "";
+    card.innerHTML =
+      '<div class="ph">' +
+        '<img alt="" src="' + item.url + '" style="transform:rotate(' + item.rotation + 'deg)' + scale + '">' +
+        '<span class="idx">' + (i+1) + '</span>' +
+        '<button type="button" class="handle" aria-label="拖动排序" title="按住拖动排序">⠿</button>' +
+      '</div>' +
+      '<div class="meta"><div class="name"></div>' +
+        '<div>' + d.w + ' × ' + d.h + ' · ' + fmtSize(item.size) + '</div>' +
+        (item.scanned ? '<span class="badge">扫描件 · ' + modeName + ' · ' + item.w + '×' + item.h +
+          ' · ' + (item.file.type === "image/png" ? "PNG" : "JPEG") + '</span>' : '') +
+      '</div>' +
+      '<div class="ops">' +
+        '<button type="button" data-op="left" aria-label="向前移动">←</button>' +
+        '<button type="button" data-op="rotate" aria-label="旋转 90 度">⟳</button>' +
+        '<button type="button" data-op="right" aria-label="向后移动">→</button>' +
+        '<button type="button" data-op="del" class="del" aria-label="删除这张">✕</button>' +
+      '</div>' +
+      '<div class="scanrow">' +
+        '<button type="button" data-scan="1">' + (item.scanned ? "重新扫描" : "扫描优化") + '</button>' +
+        (item.scanned ? '<button type="button" class="restore" data-restore="1">恢复原图</button>' : '') +
+      '</div>';
+    card.querySelector(".name").textContent = item.name;
+    card.querySelector(".name").title = item.name;
+    card.querySelectorAll(".ops button").forEach(function(btn){
+      btn.addEventListener("click", function(){ itemOp(item.id, btn.getAttribute("data-op")); });
+    });
+    card.querySelector("[data-scan]").addEventListener("click", function(){ openScanner(item); });
+    var restoreBtn = card.querySelector("[data-restore]");
+    if(restoreBtn) restoreBtn.addEventListener("click", function(){
+      restoreItem(item);
+      renderList();
+      showMsg("已恢复原图。", "ok");
+    });
+    attachDrag(card.querySelector(".handle"), card, item.id);
+    grid.appendChild(card);
+  });
+}
+
+function itemOp(id, op){
+  var i = state.items.findIndex(function(it){ return it.id === id; });
+  if(i < 0) return;
+  if(op === "del"){
+    URL.revokeObjectURL(state.items[i].url);
+    state.items.splice(i, 1);
+  } else if(op === "rotate"){
+    state.items[i].rotation = (state.items[i].rotation + 90) % 360;
+  } else if(op === "left" && i > 0){
+    var a = state.items[i-1]; state.items[i-1] = state.items[i]; state.items[i] = a;
+  } else if(op === "right" && i < state.items.length - 1){
+    var b = state.items[i+1]; state.items[i+1] = state.items[i]; state.items[i] = b;
+  }
+  renderList();
+}
+
+/* 拖拽排序（触摸和鼠标都可用）
+   拖拽过程中只移动已有 DOM 节点（insertBefore）并更新 .idx 序号文本，
+   不重建 DOM、不重复绑定 attachDrag，避免 iOS Safari 上 pointerCapture 断触
+   与监听器叠加；pointerup / pointercancel 结束时才统一 renderList() 刷新状态。 */
+function attachDrag(handle, card, id){
+  handle.addEventListener("pointerdown", function(ev){
+    ev.preventDefault();
+    var pointerId = ev.pointerId;
+    try{ handle.setPointerCapture(pointerId); }catch(_){}
+    card.classList.add("dragging");
+    function move(e){
+      if(e.pointerId !== pointerId) return;
+      var el = document.elementFromPoint(e.clientX, e.clientY);
+      var over = el && el.closest ? el.closest(".thumb") : null;
+      if(!over || over === card) return;
+      var overId = Number(over.getAttribute("data-id"));
+      var from = state.items.findIndex(function(it){ return it.id === id; });
+      var to = state.items.findIndex(function(it){ return it.id === overId; });
+      if(from < 0 || to < 0 || from === to) return;
+      var moved = state.items.splice(from, 1)[0];
+      state.items.splice(to, 0, moved);
+      /* 只搬动已有节点到目标位置，不销毁重建，pointerCapture 不中断 */
+      var grid = $("grid");
+      if(from < to) grid.insertBefore(card, over.nextSibling);
+      else grid.insertBefore(card, over);
+      /* 同步更新每张卡片左上角的序号 */
+      Array.prototype.forEach.call(grid.querySelectorAll(".thumb .idx"), function(idxEl, i){
+        idxEl.textContent = i + 1;
+      });
+    }
+    function up(e){
+      if(e && e.pointerId !== undefined && e.pointerId !== pointerId) return;
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", up);
+      handle.removeEventListener("pointercancel", up);
+      try{ handle.releasePointerCapture(pointerId); }catch(_){}
+      card.classList.remove("dragging");
+      renderList();
+    }
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up);
+    handle.addEventListener("pointercancel", up);
+  });
+}
+
+/* ---------- 上传入口 ---------- */
+$("pickBtn").addEventListener("click", function(){ $("fileInput").click(); });
+$("fileInput").addEventListener("change", function(e){
+  addFiles(e.target.files);
+  e.target.value = "";
+});
+/* 拍照：capture 调起后置相机；iOS 一次只能拍一张，拍完追加进列表，
+   清空 value 后再点「继续拍照」即可连拍下一张，列表和已有照片都保留。 */
+$("cameraBtn").addEventListener("click", function(){ $("cameraInput").click(); });
+$("cameraInput").addEventListener("change", function(e){
+  /* 先把 FileList 转成普通数组再清空 value，否则清空会连带把捕获的列表也清掉 */
+  var files = Array.prototype.slice.call(e.target.files || []);
+  e.target.value = "";
+  if(files.length) addFiles(files);
+});
+var dz = $("dropzone");
+["dragenter","dragover"].forEach(function(t){
+  dz.addEventListener(t, function(e){ e.preventDefault(); dz.classList.add("drag"); });
+});
+["dragleave","drop"].forEach(function(t){
+  dz.addEventListener(t, function(e){ e.preventDefault(); dz.classList.remove("drag"); });
+});
+dz.addEventListener("drop", function(e){
+  if(e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+});
+document.addEventListener("dragover", function(e){ e.preventDefault(); });
+document.addEventListener("drop", function(e){ e.preventDefault(); });
+$("clearBtn").addEventListener("click", function(){
+  state.items.forEach(function(it){ URL.revokeObjectURL(it.url); });
+  state.items = [];
+  /* 照片都清空了就别再预加载，省流量 */
+  if(!engineIsReady()) abortEnginePreload("cleared");
+  renderList();
+});
+
+/* ---------- 选项绑定 ---------- */
+function refreshSettingsUI(){
+  var off = state.mode === "original-zip";
+  $("settings").classList.toggle("off", off);
+  $("settingsHint").textContent = off
+    ? "当前是「原图打包 ZIP」，不需要 PDF 设置，照片会按原文件打包。"
+    : "默认设置就能直接用，想调整再改这里。";
+  $("pageSizeNote").textContent = state.pageSize === "original"
+    ? "每一页的大小跟随对应照片的长宽比，不会出现多余白边（选了边距时除外）；页面方向设置在这种模式下不生效。"
+    : "";
+}
+$("modes").querySelectorAll(".mode").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    state.mode = btn.getAttribute("data-mode");
+    $("modes").querySelectorAll(".mode").forEach(function(b){
+      b.setAttribute("aria-checked", b === btn ? "true" : "false");
+    });
+    refreshSettingsUI();
+  });
+});
+document.querySelectorAll(".seg").forEach(function(seg){
+  var group = seg.getAttribute("data-group");
+  seg.querySelectorAll("button").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      state[group] = btn.getAttribute("data-value");
+      seg.querySelectorAll("button").forEach(function(b){
+        b.setAttribute("aria-pressed", b === btn ? "true" : "false");
+      });
+      refreshSettingsUI();
+    });
+  });
+});
+$("quality").addEventListener("input", function(e){
+  state.quality = Number(e.target.value);
+  $("qualityVal").textContent = state.quality + "%";
+});
+/* 黑白无损 PNG 开关（扫描栏与扫描弹窗各一个，状态同步） */
+document.querySelectorAll(".bw-png-checkbox").forEach(function(box){
+  box.addEventListener("change", function(){
+    state.bwLosslessPng = box.checked;
+    document.querySelectorAll(".bw-png-checkbox").forEach(function(b){
+      b.checked = state.bwLosslessPng;
+    });
+  });
+});
+refreshSettingsUI();
+
+/* ---------- PDF 生成 ---------- */
+var PAGE_MM = { a4: [210, 297], letter: [215.9, 279.4] };
+var MARGIN_MM = { none: 0, small: 10, large: 20 };
+
+function pageSizeFor(item){
+  var d = effDims(item);
+  if(state.pageSize === "original"){
+    // 按 96dpi 把像素换算成毫米，长边封顶 1000mm，避免页面大得离谱
+    var w = d.w / 96 * 25.4, h = d.h / 96 * 25.4;
+    var long = Math.max(w, h);
+    if(long > 1000){ var s = 1000 / long; w *= s; h *= s; }
+    return [w, h];
+  }
+  var base = PAGE_MM[state.pageSize].slice();
+  var landscape;
+  if(state.orientation === "landscape") landscape = true;
+  else if(state.orientation === "portrait") landscape = false;
+  else landscape = d.w > d.h;
+  return landscape ? [Math.max(base[0], base[1]), Math.min(base[0], base[1])]
+                   : [Math.min(base[0], base[1]), Math.max(base[0], base[1])];
+}
+
+function srgbCtx(canvas, willRead){
+  try{
+    var ctx = canvas.getContext("2d", { colorSpace: "srgb", willReadFrequently: !!willRead });
+    if(ctx) return ctx;
+  }catch(_){}
+  return canvas.getContext("2d", { willReadFrequently: !!willRead });
+}
+
+function prepareImage(item, targetAspect){
+  // 扫描件且不旋转/不裁切：成品字节零重编码直嵌 PDF
+  // （黑白默认 95% JPEG、打开无损开关后为 PNG，灰度/彩色 96% JPEG；按成品文件类型直嵌）
+  if(item.scanned && item.rotation % 360 === 0 && !targetAspect){
+    return item.file.arrayBuffer().then(function(buf){
+      return { bytes: new Uint8Array(buf), w: item.w, h: item.h,
+               format: item.file.type === "image/png" ? "PNG" : "JPEG" };
+    });
+  }
+  // 解码 → 旋转 → 按质量缩放 →（填满模式）按页面比例裁切 → 图片字节
+  // 扫描件重编码时质量不低于 95%、长边上限 3508，不偷偷降清晰度
+  /* 旋转/裁切需重编码时：黑白默认 JPEG 95%（柔边灰度字肉眼与无损无异，
+     jsPDF 可零重编码直嵌）；只有打开「黑白无损 PNG」开关才重编码为 PNG。 */
+  var bwPng = item.scanned && item.scanMode === "bw" && state.bwLosslessPng;
+  var q = (item.scanned && item.scanMode === "bw") ? 0.95
+    : item.scanned ? Math.max(0.96, state.quality / 100) : state.quality / 100;
+  var maxDim = item.scanned ? 3508
+    : Math.round(1400 + (state.quality - 40) / 60 * 2108); // 1400~3508
+  var format = bwPng ? "PNG" : "JPEG";
+  return decodeImage(item.file).then(function(dec){
+    var rot = item.rotation % 360;
+    var swap = rot % 180 !== 0;
+    var ew = swap ? dec.h : dec.w, eh = swap ? dec.w : dec.h;
+    var scale = Math.min(1, maxDim / Math.max(ew, eh));
+    var cw = Math.max(1, Math.round(ew * scale));
+    var ch = Math.max(1, Math.round(eh * scale));
+    var canvas = document.createElement("canvas");
+    canvas.width = cw; canvas.height = ch;
+    var ctx = srgbCtx(canvas, false);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.save();
+    ctx.translate(cw / 2, ch / 2);
+    ctx.rotate(rot * Math.PI / 180);
+    var dw = swap ? ch : cw, dh = swap ? cw : ch;
+    ctx.drawImage(dec.source, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+    dec.close();
+
+    if(targetAspect){
+      var cur = cw / ch, sx = 0, sy = 0, sw = cw, sh = ch;
+      if(cur > targetAspect){ sw = Math.round(ch * targetAspect); sx = Math.round((cw - sw) / 2); }
+      else { sh = Math.round(cw / targetAspect); sy = Math.round((ch - sh) / 2); }
+      if(sw !== cw || sh !== ch){
+        var c2 = document.createElement("canvas");
+        c2.width = sw; c2.height = sh;
+        srgbCtx(c2, false).drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        canvas.width = 0; canvas.height = 0;
+        canvas = c2; cw = sw; ch = sh;
+      }
+    }
+    return new Promise(function(resolve, reject){
+      canvas.toBlob(function(blob){
+        canvas.width = 0; canvas.height = 0;
+        if(!blob){ reject(new Error("encode")); return; }
+        blob.arrayBuffer().then(function(buf){
+          resolve({ bytes: new Uint8Array(buf), w: cw, h: ch, format: format });
+        }, reject);
+      }, format === "PNG" ? "image/png" : "image/jpeg", q);
+    });
+  });
+}
+
+function makePdf(items, onStep){
+  var jsPDF = window.jspdf && window.jspdf.jsPDF;
+  if(!jsPDF) return Promise.reject(new Error("PDF 组件还没加载好，请刷新页面再试。"));
+  var doc = null;
+  var pages = [];   // 每页实际嵌入分辨率 {w,h}
+  var chain = Promise.resolve();
+  items.forEach(function(item, i){
+    chain = chain.then(function(){
+      if(onStep) onStep(i, items.length, item);
+      return nextFrame().then(function(){
+        var page = pageSizeFor(item);
+        var pw = page[0], ph = page[1];
+        var margin = Math.min(MARGIN_MM[state.margin], Math.min(pw, ph) * 0.15);
+        var innerW = pw - margin * 2, innerH = ph - margin * 2;
+        var aspect = state.fit === "cover" ? innerW / innerH : null;
+        return prepareImage(item, aspect).then(function(img){
+          var orient = pw > ph ? "landscape" : "portrait";
+          if(!doc){
+            doc = new jsPDF({ unit: "mm", format: [pw, ph], orientation: orient, compress: true });
+          } else {
+            doc.addPage([pw, ph], orient);
+          }
+          var x, y, w, h;
+          if(state.fit === "cover"){
+            x = margin; y = margin; w = innerW; h = innerH;
+          } else {
+            var s = Math.min(innerW / img.w, innerH / img.h);
+            w = img.w * s; h = img.h * s;
+            x = (pw - w) / 2; y = (ph - h) / 2;
+          }
+          doc.addImage(img.bytes, img.format || "JPEG", x, y, w, h, undefined,
+                       img.format === "PNG" ? undefined : "FAST");
+          pages.push({ w: img.w, h: img.h });
+        });
+      });
+    });
+  });
+  return chain.then(function(){
+    if(onStep) onStep(items.length, items.length, null);
+    return { blob: doc.output("blob"), pages: pages };
+  });
+}
+
+/* ---------- ZIP 与文件名 ---------- */
+function sanitize(name){
+  var s = (name || "").replace(/[\\/:*?"<>|]/g, "_").replace(/\s+/g, " ").trim();
+  return s || todayName();
+}
+function baseName(){
+  return sanitize($("filename").value.replace(/\.(pdf|zip)$/i, ""));
+}
+function dedupeName(name, used){
+  if(!used[name]){ used[name] = 1; return name; }
+  var dot = name.lastIndexOf(".");
+  var stem = dot > 0 ? name.slice(0, dot) : name;
+  var ext = dot > 0 ? name.slice(dot) : "";
+  var i = 2, cand;
+  do { cand = stem + " (" + i + ")" + ext; i++; } while(used[cand]);
+  used[cand] = 1;
+  return cand;
+}
+function zipBlob(entries, onProgress){
+  if(!window.JSZip) return Promise.reject(new Error("ZIP 组件还没加载好，请刷新页面再试。"));
+  var zip = new JSZip();
+  entries.forEach(function(e){ zip.file(e.name, e.data); });
+  return zip.generateAsync(
+    { type: "blob", compression: "STORE" },
+    function(meta){ if(onProgress) onProgress(meta.percent); }
+  );
+}
+
+/* ---------- 进度与下载 ---------- */
+function setProgress(pct, text){
+  $("progress").classList.add("show");
+  $("progressFill").style.width = Math.max(0, Math.min(100, pct)) + "%";
+  if(text) $("progressText").textContent = text;
+}
+function clearProgress(){ $("progress").classList.remove("show"); }
+
+function triggerDownload(blob, filename){
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
+}
+function showResult(blob, filename, desc){
+  state.lastResult = { blob: blob, filename: filename };
+  $("resultTitle").textContent = filename;
+  $("resultDesc").textContent = desc + " · 文件大小 " + fmtSize(blob.size);
+  $("result").classList.add("show");
+  var canShare = false;
+  try{
+    var f = new File([blob], filename, { type: blob.type || "application/octet-stream" });
+    canShare = !!(navigator.canShare && navigator.canShare({ files: [f] }));
+  }catch(_){}
+  $("shareBtn").classList.toggle("hidden", !canShare);
+  $("result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+$("downloadBtn").addEventListener("click", function(){
+  if(state.lastResult) triggerDownload(state.lastResult.blob, state.lastResult.filename);
+});
+$("shareBtn").addEventListener("click", function(){
+  if(!state.lastResult) return;
+  var f = new File([state.lastResult.blob], state.lastResult.filename,
+                   { type: state.lastResult.blob.type || "application/octet-stream" });
+  if(navigator.share) navigator.share({ files: [f] }).catch(function(){});
+});
+
+/* ---------- 生成主流程 ---------- */
+function generate(){
+  if(state.busy || !state.items.length) return Promise.resolve(null);
+  state.busy = true;
+  $("generateBtn").disabled = true;
+  $("generateBtn").textContent = "正在生成…";
+  hideMsg();
+  var items = state.items.slice();
+  var base = baseName();
+  var mode = state.mode;
+  var n = items.length;
+
+  function stepPdf(i, total){
+    setProgress(total ? (i / total) * 90 : 0,
+      "正在处理第 " + Math.min(i + 1, total) + " / " + total + " 张照片…");
+  }
+
+  function resText(pages){
+    return "每页分辨率：" + pages.map(function(p){ return p.w + "×" + p.h; }).join("、");
+  }
+
+  var work;
+  if(mode === "merge-pdf"){
+    work = makePdf(items, stepPdf).then(function(pdf){
+      return { blob: pdf.blob, filename: base + ".pdf", pages: pdf.pages,
+               desc: n + " 张照片已合并为一个 PDF，共 " + n + " 页。" + resText(pdf.pages) };
+    });
+  } else if(mode === "merge-pdf-zip"){
+    var mergedPages = [];
+    work = makePdf(items, stepPdf).then(function(pdf){
+      mergedPages = pdf.pages;
+      setProgress(94, "正在打包 ZIP…");
+      return zipBlob([{ name: base + ".pdf", data: pdf.blob }]);
+    }).then(function(blob){
+      return { blob: blob, filename: base + ".zip", pages: mergedPages,
+               desc: n + " 张照片已合并为一个 PDF（共 " + n + " 页），并打包进 ZIP。" + resText(mergedPages) };
+    });
+  } else if(mode === "each-pdf-zip"){
+    var entries = [], used = {}, eachPages = [];
+    var chain = Promise.resolve();
+    items.forEach(function(item, i){
+      chain = chain.then(function(){
+        setProgress((i / n) * 90, "正在生成第 " + (i + 1) + " / " + n + " 个 PDF…");
+        return nextFrame().then(function(){ return makePdf([item], null); }).then(function(pdf){
+          var stem = sanitize(item.name.replace(/\.[^.]+$/, ""));
+          entries.push({ name: dedupeName(stem + ".pdf", used), data: pdf.blob });
+          eachPages.push(pdf.pages[0]);
+        });
+      });
+    });
+    work = chain.then(function(){
+      setProgress(94, "正在打包 ZIP…");
+      return zipBlob(entries);
+    }).then(function(blob){
+      return { blob: blob, filename: base + ".zip", pages: eachPages,
+               desc: n + " 张照片已各自生成 PDF，共 " + n + " 个文件打包进 ZIP。" + resText(eachPages) };
+    });
+  } else { /* original-zip：未扫描页打原文件，扫描页打扫描件文件 */
+    setProgress(30, "正在打包原图…");
+    var used2 = {};
+    var entries2 = items.map(function(item){
+      return { name: dedupeName(sanitize(item.scanned ? item.file.name : item.name), used2),
+               data: item.file };
+    });
+    var zipPages = items.map(function(item){ var d = effDims(item); return { w: d.w, h: d.h }; });
+    work = nextFrame().then(function(){
+      return zipBlob(entries2, function(p){ setProgress(30 + p * 0.65, "正在打包原图…"); });
+    }).then(function(blob){
+      return { blob: blob, filename: base + ".zip", pages: zipPages,
+               desc: n + " 张照片已打包进 ZIP（扫描页为扫描件文件）。" + resText(zipPages) };
+    });
+  }
+
+  return work.then(function(res){
+    setProgress(100, "生成完成，正在下载…");
+    showResult(res.blob, res.filename, res.desc);
+    triggerDownload(res.blob, res.filename);
+    showMsg("生成完成：「" + res.filename + "」（" + fmtSize(res.blob.size) + "）已开始下载。", "ok");
+    return res;
+  }).catch(function(err){
+    showMsg("生成失败：" + (err && err.message ? err.message : "出了点问题") +
+            "\n可以试试减少照片数量、降低图片质量，或刷新页面后重试。", "err");
+    return null;
+  }).then(function(res){
+    state.busy = false;
+    $("generateBtn").textContent = "生成并下载";
+    renderList();
+    setTimeout(clearProgress, 800);
+    return res;
+  });
+}
+$("generateBtn").addEventListener("click", generate);
+
+/* ---------- 扫描件 ---------- */
+/* 发热约束：OpenCV 只在首次扫描时懒加载；找边只跑一帧（500px 检测层）；
+   拖角只动 SVG 遮罩与小放大镜；高清处理只在点确认后跑一次；
+   全部扫描逐页串行、页间让出主线程。不做 OCR、不连续推理。 */
+var OPENCV_URLS = [
+  "assets/opencv.js",
+  "https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js",
+  "https://docs.opencv.org/4.10.0/opencv.js"
+];
+var SCAN_MODE_NAME = { bw: "黑白", gray: "灰度", color: "彩色增强", original: "原图拉直" };
+
+function restoreItem(item){
+  /* 只有成品不是原图时才撤销旧 URL 并重建；成品就是原图时直接复用现有 item.url，
+     避免旧 Blob URL 泄漏（此前无条件 createObjectURL 覆盖） */
+  if(item.file !== item.origFile){
+    URL.revokeObjectURL(item.url);
+    item.url = URL.createObjectURL(item.origFile);
+  }
+  item.file = item.origFile;
+  item.w = item.origW; item.h = item.origH; item.size = item.origFile.size;
+  item.rotation = item.scanBaseRotation || 0;
+  item.scanned = false;
+  item.scanMode = "original";
+}
+
+function rotateToCanvas(source, w, h, rotation, maxEdge, closeFn){
+  rotation = ((rotation % 360) + 360) % 360;
+  var swap = rotation % 180 !== 0;
+  var ew = swap ? h : w, eh = swap ? w : h;
+  var s = Math.min(1, maxEdge / Math.max(ew, eh));
+  var cw = Math.max(1, Math.round(ew * s)), ch = Math.max(1, Math.round(eh * s));
+  var canvas = document.createElement("canvas");
+  canvas.width = cw; canvas.height = ch;
+  var ctx = srgbCtx(canvas, true);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, cw, ch);
+  ctx.save();
+  ctx.translate(cw / 2, ch / 2);
+  ctx.rotate(rotation * Math.PI / 180);
+  var dw = swap ? ch : cw, dh = swap ? cw : ch;
+  ctx.drawImage(source, -dw / 2, -dh / 2, dw, dh);
+  ctx.restore();
+  if(closeFn) closeFn();
+  return canvas;
+}
+
+/* 安全解码：原图长边上限 maxEdge（预览 2048 / 导出 3600），
+   先按 EXIF 摆正再叠加用户旋转，避免坐标系错位；严防超 iOS canvas 像素上限 */
+function decodeForScan(item, maxEdge, rotation){
+  var ow = item.origW, oh = item.origH;
+  var longEdge = Math.max(ow, oh);
+  function viaBitmap(){
+    if(!window.createImageBitmap) return Promise.reject(new Error("no bitmap"));
+    var opts = { imageOrientation: "from-image" };
+    if(longEdge > maxEdge){
+      if(ow >= oh) opts.resizeWidth = maxEdge; else opts.resizeHeight = maxEdge;
+      opts.resizeQuality = "high";
+    }
+    return createImageBitmap(item.origFile, opts)
+      .catch(function(){ return createImageBitmap(item.origFile, { imageOrientation: "from-image" }); })
+      .then(function(bmp){
+        return rotateToCanvas(bmp, bmp.width, bmp.height, rotation, maxEdge,
+                              function(){ if(bmp.close) bmp.close(); });
+      });
+  }
+  return viaBitmap().catch(function(){
+    return decodeImage(item.origFile).then(function(dec){
+      return rotateToCanvas(dec.source, dec.w, dec.h, rotation, maxEdge, dec.close);
+    });
+  });
+}
+
+function isFullFrame(corners){
+  return corners && corners[0].x <= 0.001 && corners[0].y <= 0.001 &&
+         corners[2].x >= 0.999 && corners[2].y >= 0.999;
+}
+
+function canvasToBlob(canvas, type, quality){
+  return new Promise(function(resolve, reject){
+    canvas.toBlob(function(blob){
+      blob ? resolve(blob) : reject(new Error("图片编码失败"));
+    }, type, quality);
+  });
+}
+
+/* 高清处理一次：透视拉直 + 增强 → 编码替换该页
+   黑白默认 JPEG 95%（柔边灰度字肉眼与无损无异，jsPDF 零重编码直嵌、不再纯 JS 解码重压缩 PNG）；
+   打开「黑白无损 PNG（文件较大）」开关后黑白才导出无损 PNG。
+   灰度/彩色/原图拉直 JPEG 96%。 */
+function encodeScanResult(item, mode, corners, baseRotation, resultCanvas){
+  var isPng = mode === "bw" && state.bwLosslessPng;
+  var quality = mode === "bw" ? 0.95 : 0.96;
+  return canvasToBlob(resultCanvas, isPng ? "image/png" : "image/jpeg", quality)
+    .then(function(blob){
+      var stem = item.name.replace(/\.[^.]+$/, "");
+      var file = new File([blob], stem + "_扫描件." + (isPng ? "png" : "jpg"),
+                          { type: blob.type });
+      if(item.file !== item.origFile) URL.revokeObjectURL(item.url);
+      item.file = file;
+      item.url = URL.createObjectURL(file);
+      item.w = resultCanvas.width; item.h = resultCanvas.height;
+      item.size = blob.size;
+      item.rotation = 0;
+      item.scanned = true;
+      item.scanMode = mode;
+      item.corners = corners;
+      item.scanBaseRotation = baseRotation;
+      return { restored: false, w: item.w, h: item.h,
+               format: isPng ? "PNG" : "JPEG", size: blob.size };
+    })
+    .then(function(res){
+      resultCanvas.width = 0; resultCanvas.height = 0;
+      return res;
+    }, function(err){
+      resultCanvas.width = 0; resultCanvas.height = 0;
+      throw err;
+    });
+}
+
+/* 用已解码的高清 Canvas 处理一页（不释放 hdCanvas，由调用方在 finally 统一释放）。
+   批量扫描靠它复用同一次 3600px 解码：先 detectCorners 再 processPage，不重复解大图。 */
+function processScanFromCanvas(item, mode, corners, baseRotation, hdCanvas){
+  if(mode === "original" && isFullFrame(corners)){
+    item.scanBaseRotation = baseRotation;
+    item.corners = corners;
+    restoreItem(item);
+    return Promise.resolve({ restored: true, w: item.w, h: item.h });
+  }
+  var resultCanvas = window.ScanModule.processPage(hdCanvas, corners, mode);
+  return encodeScanResult(item, mode, corners, baseRotation, resultCanvas);
+}
+
+function processScan(item, mode, corners, baseRotation){
+  if(mode === "original" && isFullFrame(corners)){
+    item.scanBaseRotation = baseRotation;
+    item.corners = corners;
+    restoreItem(item);
+    return Promise.resolve({ restored: true, w: item.w, h: item.h });
+  }
+  return decodeForScan(item, 3600, baseRotation).then(function(hdCanvas){
+    return processScanFromCanvas(item, mode, corners, baseRotation, hdCanvas)
+      .then(function(res){
+        hdCanvas.width = 0; hdCanvas.height = 0;
+        return res;
+      }, function(err){
+        hdCanvas.width = 0; hdCanvas.height = 0;
+        throw err;
+      });
+  });
+}
+
+/* --- 扫描引擎预加载 + 加载进度（方案 B：外链同目录 assets/opencv.js + CDN 备用）---
+   引擎不内联进 HTML（无 Base64），HTML 保持几十~一百多 KB；预加载走 script 标签
+   （浏览器 HTTP 缓存 + gzip/Brotli 生效），绝不对 data: URL 做 fetch 预加载。
+   提速：添加照片后 200ms 即在后台静默完成下载 + 一次性 WASM 初始化（不降优先级、
+   不人为延迟）；初始化后引擎静置零 CPU、不发烫，点扫描秒开。
+   没选图时不预加载（省流量）；省流量模式下也不预加载，点扫描时再加载。
+   不做连续推理、不预跑检测，防发烫约束不变。
+   超时：本地源 15 秒切备用源，每个备用源 15 秒，总等待上限 60 秒，
+   超时明确报错并给重试，不再最坏等几分钟没反馈。 */
+var ENGINE_SIZE_TEXT = "约 10.4 MB";
+var ENGINE_TOTAL_TIMEOUT_MS = 60000;
+var enginePreload = {
+  status: "idle",        /* idle | scheduled | loading | done | failed */
+  promise: null,
+  abort: null,           /* AbortController */
+  idleId: null,
+  idleIsCallback: false,
+  bytes: 0,
+  startedAt: 0,
+  abortReason: ""
+};
+var engineLoadPromise = null;
+var engineLoadListeners = [];
+var lastEngineProgress = null;
+
+function engineIsReady(){
+  return !!(window.ScanModule && window.ScanModule.isReady && window.ScanModule.isReady());
+}
+function setPreloadStatus(text){
+  var el = $("enginePreloadStatus");
+  if(el) el.textContent = text;
+}
+function scheduleEnginePreload(){
+  if(engineIsReady()){
+    enginePreload.status = "done";
+    setPreloadStatus("扫描引擎已就绪，点扫描直接开始");
+    return;
+  }
+  if(enginePreload.status === "scheduled" || enginePreload.status === "loading" ||
+     enginePreload.status === "done") return;
+  if(navigator.connection && navigator.connection.saveData){
+    setPreloadStatus("已开启省流量，扫描引擎将在点扫描时加载（" + ENGINE_SIZE_TEXT + "）");
+    return;
+  }
+  enginePreload.status = "scheduled";
+  setPreloadStatus("扫描引擎（" + ENGINE_SIZE_TEXT + "）马上在后台加载并启动，点扫描秒开");
+  var run = function(){
+    enginePreload.idleId = null;
+    if(enginePreload.status !== "scheduled") return;
+    if(!state.items.length){ enginePreload.status = "idle"; return; }
+    startEnginePreload();
+  };
+  /* 起步延迟只留 200ms（让选图列表先渲染一帧），不再干等 1.2~3 秒 */
+  if(window.requestIdleCallback){
+    enginePreload.idleIsCallback = true;
+    enginePreload.idleId = requestIdleCallback(run, { timeout: 200 });
+  } else {
+    enginePreload.idleIsCallback = false;
+    enginePreload.idleId = setTimeout(run, 200);
+  }
+}
+function cancelScheduledPreload(){
+  if(enginePreload.idleId != null){
+    if(enginePreload.idleIsCallback && window.cancelIdleCallback){
+      cancelIdleCallback(enginePreload.idleId);
+    } else {
+      clearTimeout(enginePreload.idleId);
+    }
+    enginePreload.idleId = null;
+  }
+  if(enginePreload.status === "scheduled") enginePreload.status = "idle";
+}
+function startEnginePreload(){
+  if(engineIsReady()){
+    enginePreload.status = "done";
+    setPreloadStatus("扫描引擎已就绪，点扫描直接开始");
+    return Promise.resolve(true);
+  }
+  if(enginePreload.status === "loading" || enginePreload.status === "done"){
+    return enginePreload.promise;
+  }
+  /* P0：引擎外链同目录文件，绝不内联 Base64；即使将来 OPENCV_URLS[0] 被换成
+     data: URL，也只走 script 标签一次性加载，绝不 fetch 它读字节再丢弃
+     （data: URL 无 HTTP 缓存，fetch 预加载纯耗 CPU/电量）。 */
+  var isDataUrl = /^data:/i.test(OPENCV_URLS[0] || "");
+  enginePreload.status = "loading";
+  enginePreload.bytes = 0;
+  enginePreload.abortReason = "";
+  enginePreload.startedAt = Date.now();
+  setPreloadStatus(isDataUrl
+    ? "离线内置扫描引擎，正在后台启动（不消耗流量）…"
+    : "正在后台加载并启动扫描引擎（" + ENGINE_SIZE_TEXT + "）…");
+  /* 静默完成下载 + 一次性 WASM 初始化：与点扫描共用 initScanEngine 的同一次加载，
+     不重复下载；就绪后静置零耗电，点扫描直接进编辑器。 */
+  enginePreload.promise = initScanEngine(function(info){
+    if(info && info.message && !engineIsReady()){
+      setPreloadStatus(info.message + "（后台进行，不影响选图）");
+    }
+  }).then(function(v){
+    enginePreload.status = "done";
+    enginePreload.abort = null;
+    setPreloadStatus("扫描引擎已就绪，点扫描直接开始");
+    return v;
+  }).catch(function(err){
+    enginePreload.abort = null;
+    enginePreload.promise = null;
+    if(enginePreload.abortReason === "cleared" && !state.items.length){
+      enginePreload.status = "idle";
+      setPreloadStatus("扫描引擎" + ENGINE_SIZE_TEXT + "，添加照片后会后台加载并启动");
+    } else {
+      enginePreload.status = "failed";
+      setPreloadStatus("后台加载没成功，点扫描时会重新加载（不影响转 PDF）");
+    }
+    /* 后台预加载失败不抛给调用方打扰用户，点扫描时 initScanEngine 会重试并报错 */
+    return false;
+  });
+  return enginePreload.promise;
+}
+function abortEnginePreload(reason){
+  cancelScheduledPreload();
+  if(enginePreload.status === "loading"){
+    enginePreload.abortReason = reason || "scan";
+    /* script 标签加载无法真正中止，且与点扫描共用同一次初始化：
+       不打断它，让它就绪后静置即可（零耗电），避免重复下载同一份引擎。 */
+    if(enginePreload.abort) enginePreload.abort.abort();
+  }
+}
+
+function broadcastEngineProgress(info){
+  lastEngineProgress = info;
+  engineLoadListeners.slice().forEach(function(fn){
+    try{ fn(info); }catch(_){}
+  });
+}
+function initScanEngine(onProgress){
+  if(!window.ScanModule) return Promise.reject(new Error("扫描模块未加载，请刷新页面再试"));
+  if(engineIsReady()){
+    if(onProgress) onProgress({ stage: "ready", progress: 100, message: "扫描引擎已就绪" });
+    return Promise.resolve(true);
+  }
+  if(typeof onProgress === "function") engineLoadListeners.push(onProgress);
+  function detach(){
+    var i = engineLoadListeners.indexOf(onProgress);
+    if(i >= 0) engineLoadListeners.splice(i, 1);
+  }
+  if(engineLoadPromise){
+    if(lastEngineProgress && typeof onProgress === "function") onProgress(lastEngineProgress);
+    return engineLoadPromise.then(function(v){ detach(); return v; },
+                                  function(e){ detach(); throw e; });
+  }
+  var startedAt = Date.now();
+  lastEngineProgress = null;
+  var wasPreloaded = enginePreload.status === "done";
+  function startInit(){
+    var elapsed = Date.now() - startedAt;
+    var remainingTotal = Math.max(10000, ENGINE_TOTAL_TIMEOUT_MS - elapsed);
+    return window.ScanModule.init({
+      urls: OPENCV_URLS, retries: 0,
+      timeoutMs: 15000, backupTimeoutMs: 15000, initTimeoutMs: 15000,
+      totalTimeoutMs: remainingTotal,
+      onProgress: function(info){
+        if(wasPreloaded && info.stage === "downloading" && info.sourceIndex === 0){
+          info = { stage: "initializing", progress: 70,
+                   message: "已预加载，正在启动扫描引擎…",
+                   sourceIndex: 0, sourceCount: info.sourceCount };
+        }
+        broadcastEngineProgress(info);
+      }
+    });
+  }
+  var work;
+  if(enginePreload.status === "loading" && enginePreload.promise){
+    broadcastEngineProgress({ stage: "downloading", progress: 30,
+      message: "正在下载扫描引擎（预加载中）…", sourceIndex: 0, sourceCount: OPENCV_URLS.length });
+    /* 等预加载下完再初始化，避免重复下载同一份 10.4 MB；
+       最多等 4 秒，还没下完就改走 script 标签 + 备用源链（ScanModule.init 会合并同一次加载） */
+    work = Promise.race([
+      enginePreload.promise,
+      new Promise(function(r){ setTimeout(r, 4000); })
+    ]).then(function(){
+      if(enginePreload.status === "loading") abortEnginePreload("scan");
+      wasPreloaded = enginePreload.status === "done";
+      return startInit();
+    });
+  } else {
+    cancelScheduledPreload();
+    work = startInit();
+  }
+  engineLoadPromise = work.then(function(v){
+    engineLoadPromise = null;
+    enginePreload.status = "done";
+    setPreloadStatus("扫描引擎已就绪，点扫描直接开始");
+    return v;
+  }, function(err){
+    engineLoadPromise = null;
+    if(enginePreload.status !== "done") enginePreload.status = "failed";
+    setPreloadStatus("扫描引擎还没加载好，点扫描可重试");
+    throw err;
+  });
+  return engineLoadPromise.then(function(v){ detach(); return v; },
+                                function(e){ detach(); throw e; });
+}
+
+/* 加载弹窗：阶段 + 阶段进度条（不伪造精确百分比）+ 已用秒数实时跳动 */
+function showEngineLoading(extraHtml){
+  var box = scanCenter(
+    '<div class="engine-title">正在加载扫描引擎</div>' +
+    '<div class="engine-stage" id="engineStage">正在准备…</div>' +
+    '<div class="scan-progress" role="progressbar" aria-label="扫描引擎加载进度">' +
+      '<i id="engineFill" class="busy"></i></div>' +
+    '<div class="engine-meta">引擎大小 ' + ENGINE_SIZE_TEXT +
+      ' · 已用 <b id="engineElapsed">0</b> 秒</div>' +
+    '<div class="engine-hint">首次加载通常几秒，慢网可能十几秒，之后就快了。' +
+      '照片只在你的手机里处理，不上传。</div>' +
+    (extraHtml || ""));
+  var startedAt = Date.now();
+  var timer = setInterval(function(){
+    var el = $("engineElapsed");
+    if(!el){ clearInterval(timer); return; }
+    el.textContent = Math.floor((Date.now() - startedAt) / 1000);
+    if(Date.now() - startedAt > 20000){
+      var hint = box.querySelector(".engine-hint");
+      if(hint) hint.textContent = "比平时慢一些，可能是网络较慢；本地源超时会自动切换备用源，" +
+        "总等待上限 60 秒，超时会明确报错并可重试。";
+    }
+  }, 250);
+  return {
+    box: box,
+    update: function(info){
+      var stage = $("engineStage"), fill = $("engineFill");
+      if(stage && info.message) stage.textContent = info.message;
+      if(fill && typeof info.progress === "number"){
+        fill.style.width = Math.max(4, Math.min(100, info.progress)) + "%";
+        fill.classList.toggle("busy", info.stage !== "ready");
+      }
+      if(info.message) setScanStatus(info.message);
+    },
+    elapsedSec: function(){ return Math.floor((Date.now() - startedAt) / 1000); },
+    stop: function(){ clearInterval(timer); }
+  };
+}
+function engineFailHtml(err, elapsedSec){
+  var isTimeout = err && (err.code === "total-timeout" || err.code === "timeout" ||
+                          err.code === "init-timeout");
+  var head = isTimeout
+    ? "扫描引擎加载超时（已等 " + elapsedSec + " 秒）。"
+    : "扫描引擎加载失败（已等 " + elapsedSec + " 秒）。";
+  var detail = err && err.message && !isTimeout ? err.message + "。" : "";
+  return "<div>" + head + detail +
+    "检查网络后点「重试加载」；也可以先关掉，普通照片转 PDF 不受影响。</div>";
+}
+
+/* --- 扫描弹窗 --- */
+var scanEditorHandle = null;
+var scanProcessing = false;
+var scanSession = 0;   /* 加载中关掉弹窗后，迟到的回调不再把编辑器塞进已关闭的弹窗 */
+
+function setScanStatus(text, isErr){
+  var el = $("scanStatus");
+  el.textContent = text || "";
+  el.className = "scan-status" + (text ? " show" : "") + (isErr ? " err" : "");
+}
+function showScanModal(title, showModes){
+  $("scanTitle").textContent = title;
+  $("scanModes").style.display = showModes ? "" : "none";
+  $("scanModal").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
+}
+function closeScanModal(){
+  scanSession++;
+  if(scanEditorHandle){ try{ scanEditorHandle.destroy(); }catch(_){} scanEditorHandle = null; }
+  $("scanMount").innerHTML = "";
+  setScanStatus("");
+  $("scanModal").classList.add("hidden");
+  document.body.style.overflow = "";
+  state.scanBusy = false;
+  scanProcessing = false;
+  $("scanClose").disabled = false;
+  renderList();
+}
+function scanCenter(html){
+  $("scanMount").innerHTML = '<div class="scan-center">' + html + "</div>";
+  return $("scanMount").querySelector(".scan-center");
+}
+$("scanClose").addEventListener("click", function(){
+  if(scanProcessing){ state.batchCancel = true; return; }
+  closeScanModal();
+});
+
+function openScanner(item){
+  if(state.scanBusy || state.busy) return;
+  state.scanBusy = true;
+  /* 已旋转的页先转正再进扫描；已扫描页回到原图坐标系重编 */
+  var baseRotation = item.scanned ? (item.scanBaseRotation || 0) : item.rotation;
+  var mode = item.scanned && item.scanMode !== "original" ? item.scanMode : state.lastScanMode;
+  document.querySelectorAll('input[name="scanMode"]').forEach(function(r){
+    r.checked = r.value === mode;
+  });
+  showScanModal("扫描优化 · 第 " + (state.items.indexOf(item) + 1) + " 页", true);
+  var session = ++scanSession;
+
+  function fail(err, retry, engineElapsedSec){
+    setScanStatus("出错了：" + (err && err.message ? err.message : err), true);
+    var isEngineFail = typeof engineElapsedSec === "number";
+    var box = scanCenter(
+      (isEngineFail ? engineFailHtml(err, engineElapsedSec)
+                    : "<div>扫描没能开始。可以检查网络后重试，或先关掉用普通照片转 PDF。</div>") +
+      '<button type="button" class="btn" id="scanRetryBtn">' +
+        (isEngineFail ? "重试加载" : "重试") + '</button>' +
+      '<button type="button" class="btn ghost" id="scanFailCloseBtn">关闭</button>');
+    box.querySelector("#scanRetryBtn").addEventListener("click", retry);
+    box.querySelector("#scanFailCloseBtn").addEventListener("click", closeScanModal);
+  }
+
+  function start(){
+    var loader = null;
+    var engineDone = engineIsReady();
+    if(engineDone){
+      scanCenter("<div>正在打开照片…</div>");
+      setScanStatus("正在打开照片…");
+    } else {
+      loader = showEngineLoading();
+    }
+    initScanEngine(function(info){ if(loader) loader.update(info); })
+      .then(function(){
+        engineDone = true;
+        if(loader) loader.stop();
+        if(session !== scanSession) return null;
+        setScanStatus("正在打开照片…");
+        return decodeForScan(item, 2048, baseRotation);
+      })
+      .then(function(previewCanvas){
+        if(!previewCanvas || session !== scanSession){
+          if(previewCanvas){ previewCanvas.width = 0; previewCanvas.height = 0; }
+          return;
+        }
+        var corners = item.corners;
+        var hint;
+        if(corners){
+          hint = "已载入上次的框选，拖动四角或边中点微调";
+        } else {
+          setScanStatus("正在自动识别纸张边缘…");
+          var detected = window.ScanModule.detectCorners(previewCanvas);
+          corners = detected.corners;
+          hint = detected.autoDetected
+            ? "已自动识别纸张边缘，可直接确认或拖动微调"
+            : "未明显识别出纸边，请手动拖动四角对齐";
+        }
+        setScanStatus("选好增强模式后点「确认裁剪」，高清扫描件只生成一次。");
+        $("scanMount").innerHTML = "";
+        scanEditorHandle = window.ScanModule.openQuadEditor(
+          $("scanMount"), previewCanvas, corners,
+          function(confirmedCorners){
+            scanEditorHandle = null;
+            previewCanvas.width = 0; previewCanvas.height = 0;
+            var checked = document.querySelector('input[name="scanMode"]:checked');
+            var chosen = checked ? checked.value : "color";
+            state.lastScanMode = chosen;
+            scanProcessing = true;
+            $("scanClose").disabled = true;
+            setScanStatus("正在生成高清扫描件…");
+            scanCenter("<div>正在生成高清扫描件（" + SCAN_MODE_NAME[chosen] + "）…<br>只处理这一次，请稍候。</div>");
+            nextFrame()
+              .then(function(){ return new Promise(function(r){ setTimeout(r, 30); }); })
+              .then(function(){ return processScan(item, chosen, confirmedCorners, baseRotation); })
+              .then(function(res){
+                closeScanModal();
+                showMsg(res.restored
+                  ? "已恢复原图（全图原图不重新编码，无损保留）。"
+                  : "扫描件已生成：" + SCAN_MODE_NAME[chosen] + " · " + res.w + "×" + res.h +
+                    (res.format ? " · " + res.format + " " + fmtSize(res.size) : "") +
+                    "，无水印。生成 PDF 时按此分辨率高清嵌入。", "ok");
+              })
+              .catch(function(err){
+                scanProcessing = false;
+                $("scanClose").disabled = false;
+                fail(err, start);
+              });
+          },
+          function(){
+            previewCanvas.width = 0; previewCanvas.height = 0;
+            closeScanModal();
+          },
+          hint
+        );
+      })
+      .catch(function(err){
+        if(session !== scanSession){ if(loader) loader.stop(); return; }
+        var sec = loader ? loader.elapsedSec() : null;
+        if(loader) loader.stop();
+        fail(err, start, engineDone ? null : sec);
+      });
+  }
+  start();
+}
+
+/* 全部扫描：逐页串行、页间让出主线程，可中途取消（当前页处理完才停） */
+function batchScan(){
+  if(state.scanBusy || state.busy || !state.items.length) return;
+  state.scanBusy = true;
+  var mode = state.batchMode;
+  var items = state.items.slice();
+  showScanModal("全部扫描 · " + SCAN_MODE_NAME[mode], false);
+
+  function startBatch(){
+    state.batchCancel = false;
+    scanProcessing = true;
+    var done = 0, failed = [];
+    var loader = null;
+    var engineDone = engineIsReady();
+
+    function showBatchProgress(){
+      var box = scanCenter(
+        '<div id="batchText">正在准备…</div>' +
+        '<div class="scan-progress"><i id="batchFill"></i></div>' +
+        '<button type="button" class="btn ghost" id="batchCancelBtn">取消（当前页处理完停）</button>');
+      box.querySelector("#batchCancelBtn").addEventListener("click", function(){
+        state.batchCancel = true;
+        var t = $("batchText");
+        if(t) t.textContent = "正在取消，当前页处理完就停…";
+      });
+    }
+    if(engineDone){
+      showBatchProgress();
+    } else {
+      loader = showEngineLoading(
+        '<button type="button" class="btn ghost" id="batchCancelBtn">取消</button>');
+      loader.box.querySelector("#batchCancelBtn").addEventListener("click", function(){
+        state.batchCancel = true;
+        var stage = $("engineStage");
+        if(stage) stage.textContent = "正在取消，引擎加载完就停…";
+      });
+    }
+
+    var chain = initScanEngine(function(info){ if(loader) loader.update(info); })
+      .then(function(){
+        engineDone = true;
+        if(loader){ loader.stop(); loader = null; }
+        if(!state.batchCancel) showBatchProgress();
+      });
+    items.forEach(function(item, i){
+      chain = chain.then(function(){
+        if(state.batchCancel) return;
+        var t = $("batchText"), f = $("batchFill");
+        if(t) t.textContent = "正在扫描第 " + (i + 1) + " / " + items.length + " 页（" + SCAN_MODE_NAME[mode] + "）…";
+        if(f) f.style.width = Math.round(i / items.length * 100) + "%";
+        setScanStatus("正在扫描第 " + (i + 1) + " / " + items.length + " 页…");
+        return nextFrame().then(function(){
+          var baseRotation = item.scanned ? (item.scanBaseRotation || 0) : item.rotation;
+          /* 每页只解码一次 3600px 高清图：同一 hdCanvas 先后给 detectCorners
+             （内部缩到 500px 检测层）和 processPage（透视+增强），finally 统一释放。
+             不再先解 2048 找边、再解 3600 处理，避免大图重复解码的发热与耗时。 */
+          return decodeForScan(item, 3600, baseRotation).then(function(hdCanvas){
+            function releaseHd(){ hdCanvas.width = 0; hdCanvas.height = 0; }
+            var corners;
+            try{
+              corners = item.corners || window.ScanModule.detectCorners(hdCanvas).corners;
+            } catch(err){
+              releaseHd();
+              throw err;
+            }
+            return processScanFromCanvas(item, mode, corners, baseRotation, hdCanvas)
+              .then(function(res){ releaseHd(); return res; },
+                    function(err){ releaseHd(); throw err; });
+          });
+        }).then(function(){
+          done++;
+        }).catch(function(err){
+          failed.push("第 " + (i + 1) + " 页：" + (err && err.message ? err.message : err));
+        }).then(function(){
+          /* 页间让出主线程并稍作停顿，避免连续满载发烫 */
+          return new Promise(function(r){ setTimeout(r, 60); });
+        });
+      });
+    });
+    chain.then(function(){
+      var cancelled = state.batchCancel;
+      closeScanModal();
+      var msg = cancelled
+        ? "已取消全部扫描，完成 " + done + " / " + items.length + " 页。"
+        : "全部扫描完成：" + done + " / " + items.length + " 页（" + SCAN_MODE_NAME[mode] + "），无水印。";
+      if(failed.length) msg += "\n没成功的：" + failed.join("；") + "。可以点卡片单独扫描重试。";
+      showMsg(msg, failed.length ? "err" : "ok");
+    }).catch(function(err){
+      /* 走到这里只可能是引擎加载失败（逐页失败已在上面逐页捕获）：
+         留在弹窗里明确报错并给重试按钮，不直接关掉让人猜 */
+      var sec = loader ? loader.elapsedSec() : 0;
+      if(loader){ loader.stop(); loader = null; }
+      scanProcessing = false;
+      setScanStatus("出错了：" + (err && err.message ? err.message : err), true);
+      var box = scanCenter(engineFailHtml(err, sec) +
+        '<button type="button" class="btn" id="batchRetryBtn">重试加载</button>' +
+        '<button type="button" class="btn ghost" id="batchFailCloseBtn">关闭</button>');
+      box.querySelector("#batchRetryBtn").addEventListener("click", startBatch);
+      box.querySelector("#batchFailCloseBtn").addEventListener("click", closeScanModal);
+    });
+  }
+  startBatch();
+}
+$("batchScanBtn").addEventListener("click", batchScan);
+
+renderList();
+
+/* 供自测调用（不影响正常使用） */
+window.PhotoPdfApp = {
+  state: state,
+  addFiles: addFiles,
+  generate: generate,
+  itemOp: itemOp,
+  renderList: renderList,
+  openScanner: openScanner,
+  batchScan: batchScan,
+  initScanEngine: initScanEngine,
+  scheduleEnginePreload: scheduleEnginePreload,
+  engineStatus: function(){
+    return { ready: engineIsReady(), preload: enginePreload.status,
+             preloadBytes: enginePreload.bytes, loading: !!engineLoadPromise };
+  },
+  processScan: processScan,
+  processScanFromCanvas: processScanFromCanvas,
+  decodeForScan: decodeForScan,
+  restoreItem: restoreItem
+};
+})();
+</script>
+<script>
+/* PWA：注册 Service Worker（离线可用）+ iPhone「添加到主屏幕」提示。
+   能力检测齐全、失败静默降级：在 Muse 空间等内嵌环境里直接跳过注册，
+   绝不报错、不影响转 PDF / 扫描功能。 */
+(function () {
+  'use strict';
+
+  var standalone = false;
+  try {
+    standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+  } catch (e) { /* 忽略 */ }
+
+  /* iPhone / iPad Safari 且还没装到主屏幕时，提示添加方法 */
+  try {
+    var ua = window.navigator.userAgent || '';
+    var isIOS = /iPad|iPhone|iPod/.test(ua) ||
+      (/Macintosh/.test(ua) && window.navigator.maxTouchPoints > 1);
+    var hint = document.getElementById('installHint');
+    if (hint && isIOS && !standalone) {
+      hint.classList.remove('hidden');
+      var closeBtn = document.getElementById('installHintClose');
+      if (closeBtn) {
+        closeBtn.addEventListener('click', function () {
+          hint.classList.add('hidden');
+        });
+      }
+    }
+  } catch (e) { /* 提示失败不影响功能 */ }
+
+  /* 注册 SW：仅顶层页面（GitHub Pages / 本地服务）；内嵌 iframe 里跳过，
+     避免在没有 sw.js 的环境里产生无谓的 404 与控制台报错。 */
+  try {
+    var embedded = false;
+    try { embedded = window.self !== window.top; } catch (e) { embedded = true; }
+    if (!embedded &&
+        'serviceWorker' in window.navigator &&
+        /^https?:$/.test(window.location.protocol)) {
+      var register = function () {
+        try {
+          window.navigator.serviceWorker.register('sw.js').catch(function () {
+            /* 注册失败静默降级：在线功能照常，只是没有离线缓存 */
+          });
+        } catch (e) { /* 静默降级 */ }
+      };
+      if (document.readyState === 'complete') {
+        register();
+      } else {
+        window.addEventListener('load', register);
+      }
+    }
+  } catch (e) { /* 静默降级 */ }
+})();
+</script>
+</body>
+</html>
