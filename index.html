@@ -271,6 +271,19 @@
   .bw-png-toggle input{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}
   .scan-head .bw-png-toggle{color:#d1d1d6;font-size:13px;min-height:40px}
   .scan-head .bw-png-toggle input{accent-color:#0a84ff}
+
+  /* 橡皮擦 */
+  .eraser-root{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;background:#0d0d0f}
+  .eraser-stage{flex:1 1 auto;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:14px;overflow:hidden}
+  .eraser-stage canvas{max-width:100%;max-height:100%;width:auto;height:auto;box-shadow:0 8px 32px rgba(0,0,0,.55)}
+  #eraserOverlay{position:absolute;touch-action:none;cursor:crosshair}
+  .eraser-bar{flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));background:rgba(20,20,24,.96);border-top:1px solid rgba(255,255,255,.08)}
+  .eraser-brush{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:#d1d1d6;min-height:44px}
+  .eraser-brush input{width:110px;accent-color:#0a84ff}
+  .eraser-btn{appearance:none;border:none;border-radius:10px;padding:11px 14px;font-size:14px;font-weight:500;cursor:pointer;background:rgba(255,255,255,.12);color:#fff;min-height:44px;-webkit-tap-highlight-color:transparent}
+  .eraser-btn:active{opacity:.75}
+  .eraser-btn:disabled{opacity:.35;cursor:not-allowed}
+  .eraser-btn.primary{background:#0a84ff;font-weight:600;padding:11px 20px;margin-left:auto}
 </style>
 </head>
 <body>
@@ -321,7 +334,7 @@
         <label class="bw-png-toggle" title="黑白默认导出 95% JPEG；打开后改为无损 PNG"><input type="checkbox" class="bw-png-checkbox" />黑白无损 PNG（文件较大）</label>
       </div>
       <div class="grid" id="grid"></div>
-      <p class="note">「全部扫描」按自动框选逐页处理；个别页框得不准，点卡片上的「重新扫描」拖角微调（带放大镜）。导出长边最高 3508px（约 A4 300 DPI），每页实际分辨率标在卡片上；黑白默认 95% JPEG（柔边灰度字肉眼与无损无异），打开上方「黑白无损 PNG」开关才导出无损 PNG；灰度/彩色为 96% 高质量 JPEG。为避免手机发烫：找边只跑一次、点确认后才生成高清图、多页逐页串行处理，全部在本机完成、不上传。扫描引擎约 10.4 MB，添加照片后会立即在后台下载并一次性启动（启动后静置不耗电），点扫描基本秒开；没选图时不会加载。</p>
+      <p class="note">「全部扫描」按自动框选逐页处理；个别页框得不准，点卡片上的「重新扫描」拖角微调（带放大镜），生成后还能用橡皮擦涂抹去掉压纸边角、页边手指和污渍（涂掉压字区域补不回文字）。导出长边最高 3508px（约 A4 300 DPI），每页实际分辨率标在卡片上；黑白默认 95% JPEG（柔边灰度字肉眼与无损无异），打开上方「黑白无损 PNG」开关才导出无损 PNG；灰度/彩色为 96% 高质量 JPEG。为避免手机发烫：找边只跑一次、点确认后才生成高清图、多页逐页串行处理，全部在本机完成、不上传。扫描引擎约 10.4 MB，添加照片后会立即在后台下载并一次性启动（启动后静置不耗电），点扫描基本秒开；没选图时不会加载。</p>
       <p class="note">排序：按住卡片右上角的 ⠿ 拖动，或用卡片下方的 ← → 移动。PDF 里照片的顺序和这里一致。</p>
     </div>
   </section>
@@ -3017,6 +3030,617 @@ function processScan(item, mode, corners, baseRotation){
   });
 }
 
+
+/* --- 橡皮擦：手动涂抹擦除 + 页边手指/压纸边角填充 ---
+   设计（防发烫）：涂抹时只在小预览上画半透明标记，零重计算；
+   点「保存扫描件」后才在高清图上处理一次。填充走局部 ROI：
+   OpenCV Telea 修复从周边传播纸色/框线（压到灰框、框线也能接上），失败时回退自研金字塔扩散填充，
+   再加极轻微噪声并羽化边缘，避免补丁感。纯纸底区域效果等同纸色填充。
+   涂掉压住文字的区域补不回文字——界面文案必须说清。
+   批量扫描不走橡皮擦（逐页串行约束不变）。 */
+var eraserCleanup = null;
+
+function buildEraseMask(w, h, strokes, autoMaskCanvas){
+  var mask = document.createElement("canvas");
+  mask.width = w; mask.height = h;
+  var ctx = mask.getContext("2d");
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = "#fff"; ctx.fillStyle = "#fff";
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  (strokes || []).forEach(function(s){
+    var r = Math.max(1, s.radius * w);
+    ctx.lineWidth = r * 2;
+    if(s.points.length === 1){
+      ctx.beginPath();
+      ctx.arc(s.points[0].x * w, s.points[0].y * h, r, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+    ctx.beginPath();
+    s.points.forEach(function(p, i){
+      if(i === 0) ctx.moveTo(p.x * w, p.y * h);
+      else ctx.lineTo(p.x * w, p.y * h);
+    });
+    ctx.stroke();
+  });
+  if(autoMaskCanvas){
+    ctx.drawImage(autoMaskCanvas, 0, 0, w, h);
+  }
+  return mask;
+}
+
+function eraseMaskBBox(w, h, strokes, autoBBox){
+  var x0 = 1, y0 = 1, x1 = 0, y1 = 0, any = false;
+  (strokes || []).forEach(function(s){
+    var r = s.radius;
+    s.points.forEach(function(p){
+      any = true;
+      x0 = Math.min(x0, p.x - r); x1 = Math.max(x1, p.x + r);
+      y0 = Math.min(y0, p.y - r * w / h); y1 = Math.max(y1, p.y + r * w / h);
+    });
+  });
+  if(autoBBox){
+    any = true;
+    x0 = Math.min(x0, autoBBox.x0); x1 = Math.max(x1, autoBBox.x1);
+    y0 = Math.min(y0, autoBBox.y0); y1 = Math.max(y1, autoBBox.y1);
+  }
+  if(!any) return null;
+  var padX = Math.max(24 / w, 0.035), padY = Math.max(24 / h, 0.035);
+  return {
+    x: Math.max(0, Math.floor((x0 - padX) * w)),
+    y: Math.max(0, Math.floor((y0 - padY) * h)),
+    x1: Math.min(w, Math.ceil((x1 + padX) * w)),
+    y1: Math.min(h, Math.ceil((y1 + padY) * h))
+  };
+}
+
+/* 金字塔扩散填充（push-pull）：Telea 不可用/失败时的回退，自行实现多尺度扩散——粗层先算大范围纸色/底纹色，逐层回填细节边界，
+   压到灰框、框线时颜色能顺着周边接上；纯纸底等同纸色填充。
+   ROI 长边超过 1600 时在缩小图上算填充再放大（填充本就是平滑色场），
+   避免大面积涂抹时高清逐像素迭代发烫。 */
+function pyramidFill(roiCanvas, roiMaskCanvas){
+  var roiW = roiCanvas.width, roiH = roiCanvas.height;
+  var scale = Math.min(1, 1600 / Math.max(roiW, roiH));
+  var ww = Math.max(1, Math.round(roiW * scale));
+  var wh = Math.max(1, Math.round(roiH * scale));
+  var work = document.createElement("canvas");
+  work.width = ww; work.height = wh;
+  var wctx = work.getContext("2d", { willReadFrequently: true });
+  wctx.drawImage(roiCanvas, 0, 0, ww, wh);
+  var mwork = document.createElement("canvas");
+  mwork.width = ww; mwork.height = wh;
+  var mctx = mwork.getContext("2d", { willReadFrequently: true });
+  mctx.drawImage(roiMaskCanvas, 0, 0, ww, wh);
+  var sd = wctx.getImageData(0, 0, ww, wh).data;
+  var md = mctx.getImageData(0, 0, ww, wh).data;
+  work.width = 0; work.height = 0; mwork.width = 0; mwork.height = 0;
+
+  var levels = [];
+  var lw = ww, lh = wh;
+  var rgb = new Float32Array(lw * lh * 3);
+  var wgt = new Float32Array(lw * lh);
+  for(var i = 0; i < lw * lh; i++){
+    var known = md[i * 4] > 127 ? 0 : 1;
+    wgt[i] = known;
+    rgb[i * 3] = sd[i * 4] * known;
+    rgb[i * 3 + 1] = sd[i * 4 + 1] * known;
+    rgb[i * 3 + 2] = sd[i * 4 + 2] * known;
+  }
+  levels.push({ w: lw, h: lh, rgb: rgb, wgt: wgt });
+  while(lw > 4 || lh > 4){
+    var nw = Math.max(1, Math.ceil(lw / 2)), nh = Math.max(1, Math.ceil(lh / 2));
+    var nrgb = new Float32Array(nw * nh * 3);
+    var nwgt = new Float32Array(nw * nh);
+    for(var y = 0; y < nh; y++){
+      for(var x = 0; x < nw; x++){
+        var sumW = 0, sr = 0, sg = 0, sb = 0;
+        for(var dy = 0; dy < 2; dy++){
+          for(var dx = 0; dx < 2; dx++){
+            var sx = Math.min(lw - 1, x * 2 + dx), sy = Math.min(lh - 1, y * 2 + dy);
+            var si = sy * lw + sx;
+            sumW += wgt[si];
+            sr += rgb[si * 3]; sg += rgb[si * 3 + 1]; sb += rgb[si * 3 + 2];
+          }
+        }
+        var ni = y * nw + x;
+        nwgt[ni] = sumW;
+        nrgb[ni * 3] = sr; nrgb[ni * 3 + 1] = sg; nrgb[ni * 3 + 2] = sb;
+      }
+    }
+    levels.push({ w: nw, h: nh, rgb: nrgb, wgt: nwgt });
+    lw = nw; lh = nh; rgb = nrgb; wgt = nwgt;
+    if(levels.length > 14) break;
+  }
+  /* 最粗层：未知像素用全局已知均值兜底（整块被涂满时不至于黑） */
+  var top = levels[levels.length - 1];
+  var gW = 0, gR = 0, gG = 0, gB = 0;
+  for(var t = 0; t < top.w * top.h; t++){
+    gW += top.wgt[t];
+    gR += top.rgb[t * 3]; gG += top.rgb[t * 3 + 1]; gB += top.rgb[t * 3 + 2];
+  }
+  if(gW <= 0){ gW = 1; gR = 246; gG = 246; gB = 246; }
+  var filledTop = new Float32Array(top.w * top.h * 3);
+  for(var t2 = 0; t2 < top.w * top.h; t2++){
+    if(top.wgt[t2] > 0){
+      filledTop[t2 * 3] = top.rgb[t2 * 3] / top.wgt[t2];
+      filledTop[t2 * 3 + 1] = top.rgb[t2 * 3 + 1] / top.wgt[t2];
+      filledTop[t2 * 3 + 2] = top.rgb[t2 * 3 + 2] / top.wgt[t2];
+    }else{
+      filledTop[t2 * 3] = gR / gW;
+      filledTop[t2 * 3 + 1] = gG / gW;
+      filledTop[t2 * 3 + 2] = gB / gW;
+    }
+  }
+  /* 逐层回填：已知像素保留原色，未知像素双线性采样粗层结果 */
+  var coarse = filledTop, cw = top.w, ch = top.h;
+  for(var li = levels.length - 2; li >= 0; li--){
+    var lev = levels[li];
+    var out = new Float32Array(lev.w * lev.h * 3);
+    for(var yy = 0; yy < lev.h; yy++){
+      var fy = (yy + 0.5) * ch / lev.h - 0.5;
+      var y0 = Math.max(0, Math.floor(fy)), y1 = Math.min(ch - 1, y0 + 1);
+      var ty = Math.min(1, Math.max(0, fy - y0));
+      for(var xx = 0; xx < lev.w; xx++){
+        var idx = yy * lev.w + xx;
+        if(lev.wgt[idx] > 0 && li === 0){
+          out[idx * 3] = lev.rgb[idx * 3];
+          out[idx * 3 + 1] = lev.rgb[idx * 3 + 1];
+          out[idx * 3 + 2] = lev.rgb[idx * 3 + 2];
+          continue;
+        }
+        if(lev.wgt[idx] > 0){
+          out[idx * 3] = lev.rgb[idx * 3] / lev.wgt[idx];
+          out[idx * 3 + 1] = lev.rgb[idx * 3 + 1] / lev.wgt[idx];
+          out[idx * 3 + 2] = lev.rgb[idx * 3 + 2] / lev.wgt[idx];
+          continue;
+        }
+        var fx = (xx + 0.5) * cw / lev.w - 0.5;
+        var x0 = Math.max(0, Math.floor(fx)), x1 = Math.min(cw - 1, x0 + 1);
+        var tx = Math.min(1, Math.max(0, fx - x0));
+        for(var c = 0; c < 3; c++){
+          var v00 = coarse[(y0 * cw + x0) * 3 + c], v10 = coarse[(y0 * cw + x1) * 3 + c];
+          var v01 = coarse[(y1 * cw + x0) * 3 + c], v11 = coarse[(y1 * cw + x1) * 3 + c];
+          out[idx * 3 + c] = (v00 * (1 - tx) + v10 * tx) * (1 - ty) +
+                             (v01 * (1 - tx) + v11 * tx) * ty;
+        }
+      }
+    }
+    coarse = out; cw = lev.w; ch = lev.h;
+  }
+  var outCanvas = document.createElement("canvas");
+  outCanvas.width = ww; outCanvas.height = wh;
+  var octx = outCanvas.getContext("2d");
+  var img = octx.createImageData(ww, wh);
+  for(var p = 0; p < ww * wh; p++){
+    img.data[p * 4] = coarse[p * 3];
+    img.data[p * 4 + 1] = coarse[p * 3 + 1];
+    img.data[p * 4 + 2] = coarse[p * 3 + 2];
+    img.data[p * 4 + 3] = 255;
+  }
+  octx.putImageData(img, 0, 0);
+  if(scale < 1){
+    var big = document.createElement("canvas");
+    big.width = roiW; big.height = roiH;
+    var bctx = big.getContext("2d");
+    bctx.imageSmoothingEnabled = true;
+    bctx.imageSmoothingQuality = "high";
+    bctx.drawImage(outCanvas, 0, 0, roiW, roiH);
+    outCanvas.width = 0; outCanvas.height = 0;
+    return big;
+  }
+  return outCanvas;
+}
+
+/* 在高清结果图上执行一次擦除（原地修改 canvas）。
+   每笔单独算 ROI，避免两笔相距很远时把整页都算一遍。
+   返回 {ms, jobs, method} */
+function applyErase(canvas, strokes, autoMaskCanvas, autoBBox){
+  var t0 = Date.now();
+  var w = canvas.width, h = canvas.height;
+  var jobs = (strokes || []).map(function(s){ return { strokes: [s], auto: null, bbox: null }; });
+  if(autoMaskCanvas) jobs.push({ strokes: [], auto: autoMaskCanvas, bbox: autoBBox });
+  if(!jobs.length) return { ms: 0, jobs: 0, method: "none" };
+
+  jobs.forEach(function(job){
+    var bbox = eraseMaskBBox(w, h, job.strokes, job.bbox);
+    if(!bbox) return;
+    var roiW = bbox.x1 - bbox.x, roiH = bbox.y1 - bbox.y;
+    var maskFull = buildEraseMask(w, h, job.strokes, job.auto);
+    var roi = document.createElement("canvas");
+    roi.width = roiW; roi.height = roiH;
+    roi.getContext("2d").drawImage(canvas, bbox.x, bbox.y, roiW, roiH, 0, 0, roiW, roiH);
+    var roiMask = document.createElement("canvas");
+    roiMask.width = roiW; roiMask.height = roiH;
+    roiMask.getContext("2d").drawImage(maskFull, bbox.x, bbox.y, roiW, roiH, 0, 0, roiW, roiH);
+    maskFull.width = 0; maskFull.height = 0;
+    /* 膨胀 mask 一圈：盖住手指/压纸边缘的半透明过渡带，
+       否则边缘肤色环会被修复算法传播进填充区，擦完还留一层肤色 */
+    var dilatePx = Math.max(4, Math.min(12, Math.round(w * 0.008)));
+    var grownMask = document.createElement("canvas");
+    grownMask.width = roiW; grownMask.height = roiH;
+    var gmctx = grownMask.getContext("2d");
+    gmctx.fillStyle = "#000"; gmctx.fillRect(0, 0, roiW, roiH);
+    gmctx.globalCompositeOperation = "lighten"; /* 黑底不透明，偏移绘制必须取亮合并 */
+    [[0,0],[dilatePx,0],[-dilatePx,0],[0,dilatePx],[0,-dilatePx],
+     [dilatePx,dilatePx],[-dilatePx,-dilatePx],[dilatePx,-dilatePx],[-dilatePx,dilatePx],
+     [dilatePx>>1,dilatePx],[-(dilatePx>>1),dilatePx],[dilatePx>>1,-dilatePx],[-(dilatePx>>1),-dilatePx],
+     [dilatePx,dilatePx>>1],[dilatePx,-(dilatePx>>1)],[-dilatePx,dilatePx>>1],[-dilatePx,-(dilatePx>>1)]]
+      .forEach(function(off){ gmctx.drawImage(roiMask, off[0], off[1]); });
+    roiMask.getContext("2d").drawImage(grownMask, 0, 0);
+    grownMask.width = 0; grownMask.height = 0;
+
+    var filled = null;
+    if(window.cv && window.cv.inpaint && window.cv.imread){
+      var mats = [];
+      try{
+        var cv = window.cv;
+        var src = cv.imread(roi); mats.push(src);
+        var rgb = new cv.Mat(); mats.push(rgb);
+        cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+        var maskRgba = cv.imread(roiMask); mats.push(maskRgba);
+        var maskMat = new cv.Mat(); mats.push(maskMat);
+        cv.cvtColor(maskRgba, maskMat, cv.COLOR_RGBA2GRAY);
+        var kernel = cv.getStructuringElement(cv.MORPH_ELLIPSE, new cv.Size(3, 3));
+        mats.push(kernel);
+        cv.dilate(maskMat, maskMat, kernel, new cv.Point(-1, -1), 1);
+        var outM = new cv.Mat(); mats.push(outM);
+        var radius = Math.max(4, Math.min(14, Math.round(w / 220)));
+        cv.inpaint(rgb, maskMat, outM, radius, cv.INPAINT_TELEA);
+        var rgba = new cv.Mat(); mats.push(rgba);
+        cv.cvtColor(outM, rgba, cv.COLOR_RGB2RGBA);
+        filled = document.createElement("canvas");
+        filled.width = roiW; filled.height = roiH;
+        cv.imshow(filled, rgba);
+      }catch(err){
+        if(window.console) console.warn("[橡皮擦] Telea 失败，改用扩散填充:", err);
+        filled = null;
+      }finally{
+        mats.forEach(function(m){ try{ m.delete(); }catch(_){} });
+      }
+    }
+    if(!filled) filled = pyramidFill(roi, roiMask);
+
+    /* 轻微噪声（±2 级）只加在涂抹核心区，避免填充区过分光滑像补丁 */
+    try{
+      var fctx = filled.getContext("2d", { willReadFrequently: true });
+      var mctx = roiMask.getContext("2d", { willReadFrequently: true });
+      var fd = fctx.getImageData(0, 0, roiW, roiH);
+      var md = mctx.getImageData(0, 0, roiW, roiH).data;
+      var px = fd.data;
+      for(var j = 0; j < roiW * roiH; j++){
+        if(md[j * 4] > 200){
+          var n = (Math.random() * 5 - 2) | 0;
+          px[j * 4] += n; px[j * 4 + 1] += n; px[j * 4 + 2] += n;
+        }
+      }
+      fctx.putImageData(fd, 0, 0);
+    }catch(_){ /* 噪声失败不影响填充本身 */ }
+
+    /* 羽化合成：模糊后的 mask 作 alpha，只把填充区贴回原图 */
+    var alpha = document.createElement("canvas");
+    alpha.width = roiW; alpha.height = roiH;
+    var actx = alpha.getContext("2d");
+    var feather = Math.max(2, Math.min(10, Math.round(w / 350)));
+    try{ actx.filter = "blur(" + feather + "px)"; }catch(_){}
+    actx.drawImage(roiMask, 0, 0);
+    try{ actx.filter = "none"; }catch(_){}
+    var fctx2 = filled.getContext("2d");
+    fctx2.globalCompositeOperation = "destination-in";
+    fctx2.drawImage(alpha, 0, 0);
+    canvas.getContext("2d").drawImage(filled, bbox.x, bbox.y);
+
+    roi.width = 0; roi.height = 0;
+    roiMask.width = 0; roiMask.height = 0;
+    filled.width = 0; filled.height = 0;
+    alpha.width = 0; alpha.height = 0;
+  });
+  return { ms: Date.now() - t0, jobs: jobs.length,
+           method: (window.cv && window.cv.inpaint) ? "telea" : "pyramid" };
+}
+
+/* 页边疑似手指检测：肤色 + 必须接触页面边缘 + 面积阈值。
+   红笔批注饱和度高、G 通道低，肤色规则（YCrCb 范围 + 饱和度上限）将其排除；
+   检测不到就只靠手动涂抹，宁可漏检不误伤。 */
+function detectEdgeSkin(canvas){
+  var dw = Math.min(640, canvas.width);
+  var dh = Math.max(1, Math.round(canvas.height * dw / canvas.width));
+  var small = document.createElement("canvas");
+  small.width = dw; small.height = dh;
+  var sctx = small.getContext("2d", { willReadFrequently: true });
+  sctx.drawImage(canvas, 0, 0, dw, dh);
+  var data;
+  try{ data = sctx.getImageData(0, 0, dw, dh).data; }
+  catch(_){ return { found: false, deep: false }; }
+  var skin = new Uint8Array(dw * dh);
+  for(var i = 0; i < dw * dh; i++){
+    var r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if(r < 95 || g < 40 || b < 20 || r <= g || r <= b) continue;
+    if(mx - mn < 15 || Math.abs(r - g) < 15) continue;
+    if(mx > 0 && (mx - mn) / mx > 0.68) continue; /* 红笔/红章饱和度太高，排除 */
+    var cr = 128 + 0.5 * r - 0.4187 * g - 0.0813 * b;
+    var cb = 128 - 0.1687 * r - 0.3313 * g + 0.5 * b;
+    if(cr >= 133 && cr <= 173 && cb >= 77 && cb <= 127) skin[i] = 1;
+  }
+  /* 连通域（迭代栈），只保留接触边缘、面积在合理范围的 */
+  var seen = new Uint8Array(dw * dh);
+  var keep = new Uint8Array(dw * dh);
+  var totalKeep = 0, deep = false;
+  var bbox = { x0: 1, y0: 1, x1: 0, y1: 0 };
+  var stack = [];
+  for(var start = 0; start < dw * dh; start++){
+    if(!skin[start] || seen[start]) continue;
+    var comp = [], touches = false;
+    var cx0 = dw, cy0 = dh, cx1 = 0, cy1 = 0;
+    stack.length = 0; stack.push(start); seen[start] = 1;
+    while(stack.length){
+      var cur = stack.pop();
+      comp.push(cur);
+      var cx = cur % dw, cy = (cur / dw) | 0;
+      if(cx === 0 || cy === 0 || cx === dw - 1 || cy === dh - 1) touches = true;
+      if(cx < cx0) cx0 = cx; if(cx > cx1) cx1 = cx;
+      if(cy < cy0) cy0 = cy; if(cy > cy1) cy1 = cy;
+      var nb = [cur - 1, cur + 1, cur - dw, cur + dw];
+      var nx = [cx - 1, cx + 1, cx, cx];
+      for(var k = 0; k < 4; k++){
+        var n = nb[k];
+        if(nx[k] < 0 || nx[k] >= dw || n < 0 || n >= dw * dh) continue;
+        if(skin[n] && !seen[n]){ seen[n] = 1; stack.push(n); }
+      }
+    }
+    var ratio = comp.length / (dw * dh);
+    if(!touches || ratio < 0.0015 || ratio > 0.10) continue;
+    /* 横贯整边的桌面/压纸带不是手指（肤色相近易误检），手指是局部凸起 */
+    if((cx1 - cx0 + 1) / dw > 0.45 || (cy1 - cy0 + 1) / dh > 0.55) continue;
+    var depths = [];
+    if(cx0 === 0) depths.push((cx1 + 1) / dw);
+    if(cx1 === dw - 1) depths.push((dw - cx0) / dw);
+    if(cy0 === 0) depths.push((cy1 + 1) / dh);
+    if(cy1 === dh - 1) depths.push((dh - cy0) / dh);
+    var depth = depths.length ? Math.min.apply(null, depths) : 1;
+    /* 深入正文超过约 18%：只提示重拍，不给一键（可能压字，补不回） */
+    if(depth > 0.18){ deep = true; continue; }
+    if(depth > 0.12) deep = true;
+    comp.forEach(function(idx){ keep[idx] = 1; });
+    totalKeep += comp.length;
+    bbox.x0 = Math.min(bbox.x0, cx0 / dw); bbox.x1 = Math.max(bbox.x1, (cx1 + 1) / dw);
+    bbox.y0 = Math.min(bbox.y0, cy0 / dh); bbox.y1 = Math.max(bbox.y1, (cy1 + 1) / dh);
+  }
+  small.width = 0; small.height = 0;
+  if(!totalKeep) return { found: false, deep: deep };
+  /* 膨胀一圈再作 mask，盖住手指边缘的半透明过渡带 */
+  var maskCanvas = document.createElement("canvas");
+  maskCanvas.width = dw; maskCanvas.height = dh;
+  var mctx = maskCanvas.getContext("2d");
+  var img = mctx.createImageData(dw, dh);
+  for(var p = 0; p < dw * dh; p++){
+    var v = keep[p] ? 255 : 0;
+    img.data[p * 4] = v; img.data[p * 4 + 1] = v; img.data[p * 4 + 2] = v; img.data[p * 4 + 3] = 255;
+  }
+  mctx.putImageData(img, 0, 0);
+  var grown = document.createElement("canvas");
+  grown.width = dw; grown.height = dh;
+  var gctx = grown.getContext("2d");
+  gctx.fillStyle = "#000"; gctx.fillRect(0, 0, dw, dh);
+  gctx.globalCompositeOperation = "lighten";
+  var grow = Math.max(3, Math.round(dw * 0.01));
+  [[0,0],[grow,0],[-grow,0],[0,grow],[0,-grow],[grow,grow],[-grow,-grow],[grow,-grow],[-grow,grow]]
+    .forEach(function(off){ gctx.drawImage(maskCanvas, off[0], off[1]); });
+  maskCanvas.width = 0; maskCanvas.height = 0;
+  return { found: true, deep: deep, maskCanvas: grown, bbox: bbox,
+           areaRatio: totalKeep / (dw * dh) };
+}
+
+/* 橡皮擦编辑步：预览涂抹（零重计算）→ 保存时单次处理 → 编码替换该页 */
+function openEraserStep(item, mode, corners, baseRotation, resultCanvas, session, failFn){
+  var pageNo = state.items.indexOf(item) + 1;
+  $("scanTitle").textContent = "橡皮擦 · 第 " + pageNo + " 页";
+  $("scanModes").style.display = "none";
+  scanProcessing = false;
+  $("scanClose").disabled = false;
+
+  var strokes = [];
+  var autoApplied = false;
+  var detection = { found: false, deep: false };
+  try{ detection = detectEdgeSkin(resultCanvas); }catch(_){}
+  var hint = "涂抹要去掉的区域（压纸边角、页边手指、污渍），保存时一次处理。" +
+    "涂掉压住文字的地方补不回文字，遮字建议重拍。";
+  if(detection.found) hint = "检测到页边疑似手指，可一键涂抹，也可以自己涂。涂掉压字区域补不回文字。";
+  else if(detection.deep) hint = "页边遮挡可能深入正文，建议重拍；也可以手动涂抹边角。涂掉压字区域补不回文字。";
+  setScanStatus(hint);
+
+  var mount = $("scanMount");
+  mount.innerHTML =
+    '<div class="eraser-root">' +
+      '<div class="eraser-stage" id="eraserStage">' +
+        '<canvas id="eraserPreview"></canvas>' +
+        '<canvas id="eraserOverlay"></canvas>' +
+      '</div>' +
+      '<div class="eraser-bar">' +
+        '<label class="eraser-brush">笔刷<input type="range" id="eraserBrush" min="1" max="14" step="0.5" value="4" aria-label="笔刷大小"></label>' +
+        (detection.found
+          ? '<button type="button" class="eraser-btn" id="eraserAutoBtn">一键涂抹页边手指</button>' : "") +
+        '<button type="button" class="eraser-btn" id="eraserUndoBtn" disabled>撤销一笔</button>' +
+        '<button type="button" class="eraser-btn" id="eraserClearBtn" disabled>清空涂抹</button>' +
+        '<button type="button" class="eraser-btn primary" id="eraserSaveBtn">保存扫描件</button>' +
+      '</div>' +
+    '</div>';
+
+  var stage = $("eraserStage"), preview = $("eraserPreview"), overlay = $("eraserOverlay");
+  var pw = Math.min(1400, resultCanvas.width);
+  var ph = Math.max(1, Math.round(resultCanvas.height * pw / resultCanvas.width));
+  preview.width = pw; preview.height = ph;
+  preview.getContext("2d").drawImage(resultCanvas, 0, 0, pw, ph);
+  overlay.width = pw; overlay.height = ph;
+  function syncOverlay(){
+    var r = preview.getBoundingClientRect();
+    var sr = stage.getBoundingClientRect();
+    overlay.style.width = r.width + "px";
+    overlay.style.height = r.height + "px";
+    overlay.style.left = (r.left - sr.left) + "px";
+    overlay.style.top = (r.top - sr.top) + "px";
+  }
+  requestAnimationFrame(syncOverlay);
+  window.addEventListener("resize", syncOverlay);
+
+  function redrawOverlay(){
+    var ctx = overlay.getContext("2d");
+    ctx.clearRect(0, 0, pw, ph);
+    if(autoApplied && detection.maskCanvas){
+      if(!detection.tintCanvas){
+        var tc = document.createElement("canvas");
+        tc.width = detection.maskCanvas.width; tc.height = detection.maskCanvas.height;
+        var tctx = tc.getContext("2d");
+        tctx.fillStyle = "rgba(255,59,48,0.45)";
+        tctx.fillRect(0, 0, tc.width, tc.height);
+        tctx.globalCompositeOperation = "destination-in";
+        tctx.drawImage(detection.maskCanvas, 0, 0);
+        detection.tintCanvas = tc;
+      }
+      ctx.drawImage(detection.tintCanvas, 0, 0, pw, ph);
+    }
+    ctx.strokeStyle = "rgba(255,59,48,0.45)";
+    ctx.fillStyle = "rgba(255,59,48,0.45)";
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    strokes.forEach(function(s){
+      var r = Math.max(1, s.radius * pw);
+      ctx.lineWidth = r * 2;
+      if(s.points.length === 1){
+        ctx.beginPath();
+        ctx.arc(s.points[0].x * pw, s.points[0].y * ph, r, 0, Math.PI * 2);
+        ctx.fill(); return;
+      }
+      ctx.beginPath();
+      s.points.forEach(function(p, i){
+        if(i === 0) ctx.moveTo(p.x * pw, p.y * ph);
+        else ctx.lineTo(p.x * pw, p.y * ph);
+      });
+      ctx.stroke();
+    });
+    $("eraserUndoBtn").disabled = !strokes.length && !autoApplied;
+    $("eraserClearBtn").disabled = !strokes.length && !autoApplied;
+  }
+
+  var drawing = null;
+  function toNorm(e){
+    var rect = overlay.getBoundingClientRect();
+    return {
+      x: Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)),
+      y: Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height))
+    };
+  }
+  function onDown(e){
+    e.preventDefault();
+    try{ overlay.setPointerCapture(e.pointerId); }catch(_){}
+    var brushPct = parseFloat($("eraserBrush").value) || 4;
+    drawing = { radius: brushPct / 200, points: [toNorm(e)] };
+    strokes.push(drawing);
+    redrawOverlay();
+  }
+  function onMove(e){
+    if(!drawing) return;
+    e.preventDefault();
+    var p = toNorm(e);
+    var last = drawing.points[drawing.points.length - 1];
+    if(Math.hypot(p.x - last.x, (p.y - last.y) * ph / pw) < 0.002) return;
+    drawing.points.push(p);
+    redrawOverlay();
+  }
+  function onUp(){ drawing = null; }
+  overlay.addEventListener("pointerdown", onDown);
+  overlay.addEventListener("pointermove", onMove);
+  overlay.addEventListener("pointerup", onUp);
+  overlay.addEventListener("pointercancel", onUp);
+
+  if(detection.found){
+    $("eraserAutoBtn").addEventListener("click", function(){
+      autoApplied = !autoApplied;
+      this.textContent = autoApplied ? "取消一键涂抹" : "一键涂抹页边手指";
+      redrawOverlay();
+    });
+  }
+  $("eraserUndoBtn").addEventListener("click", function(){
+    if(strokes.length) strokes.pop();
+    else if(autoApplied){
+      autoApplied = false;
+      var b = $("eraserAutoBtn");
+      if(b) b.textContent = "一键涂抹页边手指";
+    }
+    redrawOverlay();
+  });
+  $("eraserClearBtn").addEventListener("click", function(){
+    strokes.length = 0;
+    autoApplied = false;
+    var b = $("eraserAutoBtn");
+    if(b) b.textContent = "一键涂抹页边手指";
+    redrawOverlay();
+  });
+
+  var finished = false;
+  eraserCleanup = function(){
+    window.removeEventListener("resize", syncOverlay);
+    if(finished) return;
+    finished = true;
+    resultCanvas.width = 0; resultCanvas.height = 0;
+    if(detection.maskCanvas){ detection.maskCanvas.width = 0; detection.maskCanvas.height = 0; }
+  };
+
+  $("eraserSaveBtn").addEventListener("click", function(){
+    if(finished) return;
+    finished = true;
+    eraserCleanup = null;
+    window.removeEventListener("resize", syncOverlay);
+    scanProcessing = true;
+    $("scanClose").disabled = true;
+    var hasErase = strokes.length > 0 || autoApplied;
+    setScanStatus(hasErase ? "正在擦除并保存…" : "正在保存扫描件…");
+    scanCenter("<div>" + (hasErase ? "正在擦除涂抹区域（只处理这一次）…" : "正在保存扫描件…") + "</div>");
+    nextFrame()
+      .then(function(){ return new Promise(function(r){ setTimeout(r, 30); }); })
+      .then(function(){
+        if(hasErase){
+          applyErase(resultCanvas, strokes,
+                     autoApplied ? detection.maskCanvas : null,
+                     autoApplied ? detection.bbox : null);
+        }
+        if(detection.maskCanvas){ detection.maskCanvas.width = 0; detection.maskCanvas.height = 0; }
+        return encodeScanResult(item, mode, corners, baseRotation, resultCanvas);
+      })
+      .then(function(res){
+        if(session !== scanSession) return;
+        closeScanModal();
+        showMsg("扫描件已生成：" + SCAN_MODE_NAME[mode] + " · " + res.w + "×" + res.h +
+                (res.format ? " · " + res.format + " " + fmtSize(res.size) : "") +
+                (hasErase ? "，已擦除涂抹区域" : "") +
+                "，无水印。生成 PDF 时按此分辨率高清嵌入。", "ok");
+      })
+      .catch(function(err){
+        scanProcessing = false;
+        $("scanClose").disabled = false;
+        failFn(err);
+      });
+  });
+  redrawOverlay();
+}
+
+/* 单页扫描到结果 Canvas（不编码），供橡皮擦步接手；全图原图走恢复路径 */
+function processScanToCanvas(item, mode, corners, baseRotation){
+  if(mode === "original" && isFullFrame(corners)){
+    item.scanBaseRotation = baseRotation;
+    item.corners = corners;
+    restoreItem(item);
+    return Promise.resolve({ restored: true, w: item.w, h: item.h, canvas: null });
+  }
+  return decodeForScan(item, 3600, baseRotation).then(function(hdCanvas){
+    try{
+      var resultCanvas = window.ScanModule.processPage(hdCanvas, corners, mode);
+      return { restored: false, canvas: resultCanvas };
+    }finally{
+      hdCanvas.width = 0; hdCanvas.height = 0;
+    }
+  });
+}
+
 /* --- 扫描引擎预加载 + 加载进度（方案 B：外链同目录 assets/opencv.js + CDN 备用）---
    引擎不内联进 HTML（无 Base64），HTML 保持几十~一百多 KB；预加载走 script 标签
    （浏览器 HTTP 缓存 + gzip/Brotli 生效），绝不对 data: URL 做 fetch 预加载。
@@ -3287,6 +3911,7 @@ function showScanModal(title, showModes){
 }
 function closeScanModal(){
   scanSession++;
+  if(eraserCleanup){ try{ eraserCleanup(); }catch(_){} eraserCleanup = null; }
   if(scanEditorHandle){ try{ scanEditorHandle.destroy(); }catch(_){} scanEditorHandle = null; }
   $("scanMount").innerHTML = "";
   setScanStatus("");
@@ -3381,14 +4006,19 @@ function openScanner(item){
             scanCenter("<div>正在生成高清扫描件（" + SCAN_MODE_NAME[chosen] + "）…<br>只处理这一次，请稍候。</div>");
             nextFrame()
               .then(function(){ return new Promise(function(r){ setTimeout(r, 30); }); })
-              .then(function(){ return processScan(item, chosen, confirmedCorners, baseRotation); })
+              .then(function(){ return processScanToCanvas(item, chosen, confirmedCorners, baseRotation); })
               .then(function(res){
-                closeScanModal();
-                showMsg(res.restored
-                  ? "已恢复原图（全图原图不重新编码，无损保留）。"
-                  : "扫描件已生成：" + SCAN_MODE_NAME[chosen] + " · " + res.w + "×" + res.h +
-                    (res.format ? " · " + res.format + " " + fmtSize(res.size) : "") +
-                    "，无水印。生成 PDF 时按此分辨率高清嵌入。", "ok");
+                if(session !== scanSession){
+                  if(res.canvas){ res.canvas.width = 0; res.canvas.height = 0; }
+                  return;
+                }
+                if(res.restored){
+                  closeScanModal();
+                  showMsg("已恢复原图（全图原图不重新编码，无损保留）。", "ok");
+                  return;
+                }
+                openEraserStep(item, chosen, confirmedCorners, baseRotation, res.canvas,
+                               session, function(err){ fail(err, start); });
               })
               .catch(function(err){
                 scanProcessing = false;
@@ -3536,6 +4166,12 @@ window.PhotoPdfApp = {
              preloadBytes: enginePreload.bytes, loading: !!engineLoadPromise };
   },
   processScan: processScan,
+  applyErase: applyErase,
+  pyramidFill: pyramidFill,
+  buildEraseMask: buildEraseMask,
+  eraseMaskBBox: eraseMaskBBox,
+  detectEdgeSkin: detectEdgeSkin,
+  openEraserStep: openEraserStep,
   processScanFromCanvas: processScanFromCanvas,
   decodeForScan: decodeForScan,
   restoreItem: restoreItem

@@ -13,7 +13,7 @@
  */
 'use strict';
 
-var APP_VERSION = 'v2-20261212';
+var APP_VERSION = 'v3-20261212';
 var APP_CACHE = 'photo-pdf-app-' + APP_VERSION;
 var ENGINE_CACHE = 'photo-pdf-engine-v1';
 
